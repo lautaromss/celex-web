@@ -25,6 +25,10 @@ test.describe('Home page integration', () => {
     await expect(allCards.first()).toContainText('TFA 30.3039.IT');
     await expect(page.locator('.featured-head .featured-cta')).toHaveAttribute('href', './catalogo.html');
 
+    // Industries 2x5 matrix links cleanly into filtered catalog views
+    await expect(page.locator('.sector-grid .sector-card')).toHaveCount(10);
+    await expect(page.locator('.sector-grid .sector-card', { hasText: 'Agroindustria' })).toHaveAttribute('href', /industry=Agroindustria/);
+
     // Selecting a product inquiry updates WhatsApp & mailto links and shows banner
     const firstAction = page.locator('#featuredProductsGrid .product-action').first();
     const modelLabel = await firstAction.getAttribute('data-model');
