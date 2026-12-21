@@ -81,6 +81,7 @@
 }
 
 .nav-desktop a:hover { color: var(--blue); }
+.nav-desktop [aria-current="page"] { color: var(--blue); }
 
 .header-actions {
   display: flex;

@@ -29,7 +29,6 @@ export default defineConfig(({ mode }) => {
                 .replaceAll('{{catalogLabel}}', catalog ? 'Catálogo' : 'Ver Catálogo')
                 .replaceAll('{{catalogCurrent}}', catalog ? current : '')
                 .replaceAll('{{homeCurrent}}', catalog ? '' : current)
-                .replaceAll('{{contactIndex}}', catalog ? 'Cotizaciones' : '05')
                 .replaceAll('{{waQuery}}', catalog
                   ? '?text=' + encodeURIComponent('Hola Celex, quisiera solicitar una cotización mayorista desde el catálogo web.')
                   : '')

@@ -92,14 +92,11 @@ async function initFeaturedProducts(
   onSelectInquiry: (modelLabel: string) => void,
 ): Promise<void> {
   const grid = getById('featuredProductsGrid');
-  const filters = document.querySelector<HTMLElement>('.catalog-controls .tab-group')!;
-  const all = filters.querySelector<HTMLButtonElement>('.tab-btn')!;
 
   grid.innerHTML = `<div class="products-status">Cargando productos destacados…</div>`;
 
   try {
     const products = await fetchFeaturedProducts();
-    all.textContent = `Destacados (${products.length})`;
 
     if (products.length === 0) {
       grid.innerHTML = `<div class="products-status">No hay productos destacados disponibles en este momento.</div>`;
@@ -107,31 +104,6 @@ async function initFeaturedProducts(
     }
 
     grid.innerHTML = products.map(renderFeaturedCard).join('');
-    const categories = new Set(products.map(product => product.category));
-    if (categories.size > 1) {
-      all.disabled = false;
-      const cards = queryAll<HTMLElement>('.product-card', grid);
-      const select = (button: HTMLButtonElement, category?: string | null): void => {
-        for (const tab of queryAll<HTMLButtonElement>('.tab-btn', filters)) {
-          tab.classList.toggle('active', tab === button);
-          tab.setAttribute('aria-pressed', String(tab === button));
-        }
-        cards.forEach((card, i) => {
-          card.classList.toggle('hidden', category !== undefined && products[i]?.category !== category);
-        });
-      };
-      all.addEventListener('click', () => select(all));
-      for (const category of categories) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'tab-btn';
-        button.textContent = category ?? 'Otros';
-        button.setAttribute('aria-pressed', 'false');
-        button.addEventListener('click', () => select(button, category));
-        filters.append(button);
-      }
-
-    }
 
     queryAll<HTMLAnchorElement>('.product-action', grid).forEach((link) => {
       link.addEventListener('click', () => {

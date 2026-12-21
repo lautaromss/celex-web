@@ -9,7 +9,7 @@ test('shared header fits both pages and keeps catalog filters', async ({ page })
     await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
     await expect(header.locator('.nav-desktop a')).toHaveText(
-      ['Productos', 'Industrias', 'Marcas', 'Nosotros', 'Contacto'],
+      ['Inicio', 'Marcas', 'Industrias', 'Nosotros'],
     );
     for (const width of [1440, 1241, 1024, 961, 768, 390, 381, 320]) {
       await page.setViewportSize({ width, height: 800 });
@@ -29,6 +29,6 @@ test('shared header fits both pages and keeps catalog filters', async ({ page })
   await expect(page).toHaveURL(/catalogo.html\?q=test#top$/);
   await expect(header.locator('#mobileDrawer')).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await header.locator('.nav-desktop').getByText('Productos').click();
-  await expect(page).toHaveURL(/index.html#productos$/);
+  await header.locator('.nav-desktop').getByText('Marcas').click();
+  await expect(page).toHaveURL(/index.html#marcas$/);
 });

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { CATALOG_API_ROUTE, createMockCatalogPayload, mockCatalogApi, mockAdminSession } from './fixtures/catalogMock';
 
 test.describe('Home page integration', () => {
-  test('hero slider, featured tabs, inquiry context, and mobile drawer work', async ({ page }) => {
+  test('hero slider, featured products, inquiry context, and mobile drawer work', async ({ page }) => {
     await mockCatalogApi(page);
     const request = page.waitForRequest(/\/api\/products\?featured=true$/);
     await page.goto('/index.html');
@@ -18,20 +18,12 @@ test.describe('Home page integration', () => {
     await page.locator('#prevSlide').click();
     await expect(page.locator('#slideIdx')).toHaveText('03');
 
-    // Featured products tabs filter visible cards
+    // Featured products render cleanly with prominent catalog CTA and no filter tabs
     const allCards = page.locator('#featuredProductsGrid .product-card');
     await expect(allCards.first()).toBeVisible();
-    const initialCount = await allCards.count();
-    expect(initialCount).toBe(3);
+    expect(await allCards.count()).toBe(3);
     await expect(allCards.first()).toContainText('TFA 30.3039.IT');
-
-    await page.getByRole('button', { name: 'Termohigrómetros', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Termohigrómetros', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    const visibleFiltered = await page.locator('#featuredProductsGrid .product-card:not(.hidden)').count();
-    expect(visibleFiltered).toBeGreaterThan(0);
-    expect(visibleFiltered).toBeLessThanOrEqual(initialCount);
-
-    await page.locator('.tab-btn[data-filter="all"]').click();
+    await expect(page.locator('.featured-head .featured-cta')).toHaveAttribute('href', './catalogo.html');
 
     // Selecting a product inquiry updates WhatsApp & mailto links and shows banner
     const firstAction = page.locator('#featuredProductsGrid .product-action').first();
