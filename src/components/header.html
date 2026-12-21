@@ -1,0 +1,49 @@
+  <!-- TOP UTILITY BAR -->
+  <div class="utility-bar">
+    <div class="container utility-inner">
+      <span><i class="utility-dot"></i>Celex Group S.R.L. · Importación y distribución mayorista · Desde 1970</span>
+      <span>Tel. (011) 4585-9012 · info@celex.com.ar</span>
+    </div>
+  </div>
+
+  <!-- STICKY HEADER -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="{{home}}" class="brand-link">
+        <img src="./assets/celex-logo.jpeg" alt="Celex Group S.R.L." class="brand-logo" />
+        <span class="brand-est">Medición &amp; Óptica<br />Desde 1970</span>
+      </a>
+
+      <nav class="nav-desktop" aria-label="Navegación principal">
+        <a href="{{sections}}#productos">Productos</a>
+        <a href="{{sections}}#industrias">Industrias</a>
+        <a href="{{sections}}#marcas">Marcas</a>
+        <a href="{{sections}}#nosotros">Nosotros</a>
+        <a href="#contacto">Contacto</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="{{catalog}}" {{catalogCurrent}} class="btn btn-outline btn-sm">{{catalogLabel}}</a>
+        <a href="#contacto" class="btn btn-primary btn-sm">Contacto Comercial</a>
+        <button type="button" class="menu-toggle" id="menuToggle" aria-label="Abrir menú" aria-controls="mobileDrawer" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer" id="mobileDrawer">
+      <nav aria-label="Navegación móvil">
+        <a href="{{home}}" {{homeCurrent}}>Inicio</a>
+        <a href="{{sections}}#productos">Productos</a>
+        <a href="{{catalog}}" {{catalogCurrent}}>Catálogo Completo</a>
+        <a href="{{sections}}#industrias">Industrias</a>
+        <a href="{{sections}}#marcas">Marcas</a>
+        <a href="{{sections}}#nosotros">Nosotros</a>
+        <a href="#contacto">Contacto Comercial</a>
+      </nav>
+    </div>
+  </header>

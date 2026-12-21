@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Administración — Celex Group S.R.L.</title>
+  <meta name="description" content="Panel de administración de Celex Group S.R.L. para gestionar productos, subcategorías e industrias del catálogo mayorista." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <main class="login-page" id="loginPage">
+    <section class="login-card" aria-labelledby="loginTitle">
+      <img src="./assets/celex-logo.jpeg" width="150" alt="Celex Group S.R.L." />
+      <p class="topbar-kicker">Administración del catálogo</p>
+      <h1 id="loginTitle">Iniciar sesión</h1>
+      <p id="authMessage" role="status">Verificando sesión…</p>
+      <form id="loginForm" method="post" hidden>
+        <div class="form-field">
+          <label for="username">Usuario</label>
+          <input class="field-input" id="username" name="username" autocomplete="username" autocapitalize="none" required />
+        </div>
+        <div class="form-field">
+          <label for="password">Contraseña</label>
+          <input class="field-input" id="password" name="password" type="password" autocomplete="current-password" required />
+        </div>
+        <button class="btn btn-primary" type="submit" id="loginBtn">Iniciar sesión</button>
+      </form>
+      <button id="retrySession" class="btn btn-outline" type="button" hidden>Reintentar</button>
+      <a href="./catalogo.html">← Volver al catálogo</a>
+    </section>
+  </main>
+  <div id="workspace" hidden>
+  <div class="admin-shell">
+    <!-- LEFT NAVIGATION RAIL -->
+    <aside class="admin-rail" id="adminRail" aria-label="Navegación de administración">
+      <div class="rail-brand">
+        <div class="rail-brand-top">
+          <img src="./assets/celex-logo.jpeg" alt="Celex Group S.R.L." />
+          <button type="button" class="rail-close" id="closeRailBtn" aria-label="Cerrar menú">✕</button>
+        </div>
+        <span class="rail-badge"><i></i>Panel de Administración</span>
+      </div>
+
+      <nav class="rail-nav-group" aria-label="Módulos del catálogo">
+        <div class="rail-nav-title">Gestión de Catálogo</div>
+        <button type="button" class="nav-item active" data-view="products">
+          <span class="nav-item-left"><span class="nav-idx">01</span>Productos</span>
+          <span class="nav-count" id="navCountProducts">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="subcategories">
+          <span class="nav-item-left"><span class="nav-idx">02</span>Subcategorías</span>
+          <span class="nav-count" id="navCountSubcats">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="industries">
+          <span class="nav-item-left"><span class="nav-idx">03</span>Industrias</span>
+          <span class="nav-count" id="navCountIndustries">0</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <a href="./catalogo.html" class="rail-link"><span>Ver catálogo público</span><span>→</span></a>
+        <a href="./index.html" class="rail-link"><span>Ver página principal</span><span>→</span></a>
+        <button type="button" class="rail-logout" id="logoutBtn">Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="admin-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="openRailBtn" aria-label="Abrir navegación" aria-expanded="false" aria-controls="adminRail">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <div>
+            <div class="topbar-kicker" id="topbarKicker">01 / Catálogo · Productos</div>
+            <h1 id="topbarTitle">Gestión de Productos</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="api-status-pill" id="apiStatusPill"></span>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- KPI SUMMARY STRIP -->
+        <section class="kpi-grid" aria-label="Resumen del catálogo">
+          <div class="kpi-cell">
+            <span class="kpi-label">Total Productos</span>
+            <strong class="kpi-num" id="kpiTotal">0</strong>
+            <span class="kpi-sub" id="kpiSplit">0 Medición · 0 Óptica</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Subcategorías</span>
+            <strong class="kpi-num" id="kpiSubcats">0</strong>
+            <span class="kpi-sub" id="kpiSubSplit">0 Medición · 0 Óptica</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Industrias Activas</span>
+            <strong class="kpi-num" id="kpiIndustries">0</strong>
+            <span class="kpi-sub">Rubros configurables</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Marcas</span>
+            <strong class="kpi-num" id="kpiBrands">0</strong>
+            <span class="kpi-sub">Registradas en el catálogo</span>
+          </div>
+        </section>
+
+        <!-- VIEW 1: PRODUCTS -->
+        <section class="view-panel" id="view-products" aria-label="Listado de productos">
+          <div class="cta-hero-bar">
+            <button type="button" class="btn btn-cta-xl" id="heroNewProductBtn">
+              <span class="plus-badge" aria-hidden="true">+</span>
+              Cargar Nuevo Producto
+            </button>
+            <p>Agregá un nuevo instrumento con foto, SKU, marca, características técnicas, subcategorías e industrias aplicables.</p>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="fSearch" class="field-input" placeholder="Buscar por nombre, SKU, descripción o características..." aria-label="Buscar producto" />
+            <select id="fStatus" class="field-select" aria-label="Filtrar por estado">
+              <option value="">Todos los estados</option>
+              <option value="draft">Borradores</option>
+              <option value="published">Publicados</option>
+            </select>
+            <select id="fCategory" class="field-select" aria-label="Filtrar por categoría">
+              <option value="">Todas las categorías</option>
+              <option value="medicion">Instrumentos de Medición</option>
+              <option value="optica">Instrumentos Ópticos</option>
+            </select>
+            <select id="fBrand" class="field-select" aria-label="Filtrar por marca">
+              <option value="">Todas las marcas</option>
+            </select>
+            <select id="fIndustry" class="field-select" aria-label="Filtrar por industria">
+              <option value="">Todas las industrias</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="fClear">Limpiar</button>
+          </div>
+
+          <div class="table-card">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Producto / SKU</th>
+                  <th>Marca</th>
+                  <th>Categoría y Subcategorías</th>
+                  <th>Industrias</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="productsTableBody"></tbody>
+            </table>
+            <div class="empty-banner" id="emptyProducts" hidden>
+              <h3>No se encontraron productos</h3>
+              <p>Probá limpiando los filtros o cargá un nuevo instrumento desde el botón superior.</p>
+            </div>
+          </div>
+
+          <div class="mobile-cards" id="mobileProductsList"></div>
+        </section>
+
+        <!-- VIEW 2: SUBCATEGORIES -->
+        <section class="view-panel" id="view-subcategories" aria-label="Gestión de subcategorías" hidden>
+          <form class="tax-add-bar" id="addSubcatForm">
+            <h2>Agregar nueva subcategoría</h2>
+            <div class="tax-form-row">
+              <input type="text" id="newSubcatName" class="field-input" aria-label="Nombre de la nueva subcategoría" placeholder="Ej. Estaciones Meteorológicas, Microscopios Digitales..." required />
+              <select id="newSubcatCat" class="field-select" aria-label="Categoría padre">
+                <option value="medicion">Instrumentos de Medición</option>
+                <option value="optica">Instrumentos Ópticos</option>
+              </select>
+              <button type="submit" class="btn btn-primary">+ Agregar Subcategoría</button>
+            </div>
+          </form>
+
+          <div class="subcat-columns">
+            <div class="tax-panel">
+              <div class="tax-panel-head">
+                <h3>Instrumentos de Medición</h3>
+                <span id="subCountMedicion">0 subcategorías</span>
+              </div>
+              <div id="subcatListMedicion"></div>
+            </div>
+
+            <div class="tax-panel">
+              <div class="tax-panel-head">
+                <h3>Instrumentos Ópticos</h3>
+                <span id="subCountOptica">0 subcategorías</span>
+              </div>
+              <div id="subcatListOptica"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: INDUSTRIES -->
+        <section class="view-panel" id="view-industries" aria-label="Gestión de industrias" hidden>
+          <form class="tax-add-bar" id="addIndustryForm">
+            <h2>Agregar nueva industria / rubro</h2>
+            <div class="tax-form-row single">
+              <input type="text" id="newIndustryName" class="field-input" aria-label="Nombre de la nueva industria o rubro" placeholder="Ej. Energías renovables, Construcción y arquitectura..." required />
+              <button type="submit" class="btn btn-primary">+ Agregar Industria</button>
+            </div>
+          </form>
+
+          <div class="tax-panel">
+            <div class="tax-panel-head">
+              <h3>Industrias del Catálogo</h3>
+              <span id="indTotalBadge">0 rubros</span>
+            </div>
+            <div id="industriesManageList"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- PRODUCT CREATE / EDIT SLIDE-OVER DRAWER -->
+  <div class="drawer-backdrop" id="productDrawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="drawerHeading">
+    <form class="editor-drawer" id="productForm" novalidate>
+      <div class="drawer-header">
+        <div>
+          <span id="drawerKicker">Nuevo Producto</span>
+          <h2 id="drawerHeading">Cargar Instrumento al Catálogo</h2>
+        </div>
+        <button type="button" class="drawer-close" id="closeDrawerBtn" aria-label="Cerrar editor">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- 01 IDENTIFICACIÓN -->
+        <div class="form-section">
+          <div class="form-section-head"><span>01 / Identificación</span><small>Campos obligatorios (*)</small></div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="pName">Nombre del producto *</label>
+              <input type="text" id="pName" class="field-input" placeholder="Ej. KlimaLogg Pro Termohigrómetro" required />
+            </div>
+            <div class="form-field">
+              <label for="pSku">Código / SKU</label>
+              <input type="text" id="pSku" class="field-input" placeholder="Ej. TFA 30.3039.IT" style="font-family:var(--font-mono);" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="pBrand">Marca</label>
+            <select id="pBrand" class="field-select"></select>
+          </div>
+          <div class="publish-options">
+            <label><input type="checkbox" id="pPublished" /> Publicado</label>
+            <label><input type="checkbox" id="pFeatured" /> Destacado</label>
+          </div>
+        </div>
+
+        <section class="form-section" aria-labelledby="galleryTitle">
+          <div class="form-section-head">
+            <span id="galleryTitle">02 / Imágenes del producto</span>
+            <small id="imageCount">0 de 30</small>
+          </div>
+          <div class="upload-dropzone" id="uploadDropzone">
+            <div class="upload-controls">
+              <input type="file" multiple id="pImageFile" accept="image/jpeg,image/png,image/webp" aria-label="Archivos de imagen" hidden />
+              <button type="button" class="btn btn-primary btn-sm" id="pickImgBtn" aria-describedby="imageHint">Agregar imágenes</button>
+              <span class="hint">o arrastralas acá</span>
+            </div>
+            <p class="hint" id="imageHint">JPG, PNG o WebP · Hasta 5 MB por imagen. Se suben al guardar.</p>
+            <details id="imageLink">
+              <summary>Agregar por URL</summary>
+              <div class="image-url-row">
+                <input type="url" id="pImageUrl" maxlength="2048" aria-label="URL de imagen" class="field-input" placeholder="https://…" />
+                <button type="button" class="btn btn-outline btn-sm" id="addImageUrl">Agregar</button>
+              </div>
+            </details>
+          </div>
+          <p id="imageStatus" role="status"></p>
+          <div class="gallery-toolbar" id="galleryToolbar" hidden>
+            <p>Ordená con las flechas o arrastrá las imágenes. La principal se muestra en el catálogo.</p>
+            <button type="button" class="btn btn-outline btn-sm" id="undoImgBtn" hidden>Restablecer</button>
+          </div>
+          <ol id="imageGallery" aria-label="Imágenes en orden de presentación"></ol>
+        </section>
+
+        <!-- 03 DESCRIPCIÓN Y CARACTERÍSTICAS -->
+        <div class="form-section">
+          <div class="form-section-head"><span>03 / Descripción y Características</span><small>Texto libre técnico</small></div>
+          <div class="form-field">
+            <label for="pDescription">Descripción</label>
+            <textarea id="pDescription" class="field-textarea" placeholder="Descripción comercial y técnica breve del instrumento..."></textarea>
+          </div>
+          <div class="form-field">
+            <label for="pCharacteristics">Características técnicas (texto / string)</label>
+            <textarea id="pCharacteristics" class="field-textarea" style="font-family:var(--font-mono);font-size:13px;" placeholder="Ej. Rango: -40 a +70 °C | Precisión: ±0.5 °C | Memoria: 50.000 registros | Conexión USB"></textarea>
+            <span class="hint">Se guarda como cadena de texto (string) para ficha técnica.</span>
+          </div>
+        </div>
+
+        <!-- 04 CATEGORÍA Y SUBCATEGORÍAS -->
+        <div class="form-section">
+          <div class="form-section-head"><span>04 / Categoría y Subcategorías</span><small>Las subcategorías dependen de la categoría elegida</small></div>
+          <div class="form-field">
+            <span class="field-group-label">Categoría principal</span>
+            <div class="cat-radio-grid" id="pCategoryRadios">
+              <label class="cat-option selected">
+                <input type="radio" name="pCategory" value="medicion" checked />
+                <span>Instrumentos de Medición</span>
+              </label>
+              <label class="cat-option">
+                <input type="radio" name="pCategory" value="optica" />
+                <span>Instrumentos Ópticos</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <span class="field-group-label">Subcategorías (podés elegir más de una)</span>
+            <div class="multi-grid" id="pSubcatsGrid"></div>
+          </div>
+        </div>
+
+        <!-- 05 INDUSTRIAS -->
+        <div class="form-section">
+          <div class="form-section-head"><span>05 / Industrias Aplicables</span><small>Podés seleccionar más de una industria</small></div>
+          <div class="multi-grid" id="pIndustriesGrid"></div>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <span class="form-error" id="formError" role="alert"></span>
+        <div style="display:flex;gap:10px;margin-left:auto;">
+          <button type="button" class="btn btn-outline" id="cancelDrawerBtn">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="saveProductBtn">Guardar Producto</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/pages/admin/main.ts"></script>
+</body>
+</html>

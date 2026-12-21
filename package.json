@@ -1,0 +1,22 @@
+{
+  "name": "celex-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:ui": "playwright test",
+    "test:audit": "playwright test tests/audit.spec.ts",
+    "deploy:dev": "npm run build -- --mode workers && wrangler deploy"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.3.5",
+    "wrangler": "^4.175.0"
+  }
+}

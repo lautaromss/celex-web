@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+import { createMockCatalogPayload, mockCatalogApi } from './fixtures/catalogMock';
+
+for (const width of [1280, 375]) {
+  test(
+    'public photo gallery opens on the cover and follows saved order at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 820 });
+      const { products } = createMockCatalogPayload();
+      const product = products[0]!;
+      const pictures = products.slice(0, 5).map((p, i) => ({
+        ...p.images[0]!,
+        product_id: product.id,
+        is_primary: i === 2,
+        sort_position: i,
+        alt_text: 'Vista ' + i,
+      }));
+      product.images = [...pictures].reverse();
+      await mockCatalogApi(page, { products });
+      await page.goto('/catalogo.html');
+      const trigger = page.locator('.quote-trigger[data-quote-id="1"]');
+      const img = page.locator('#mImg');
+      await expect(
+        page.locator('.product-card').filter({ has: trigger }).locator('img'),
+      ).toHaveAttribute('src', pictures[2]!.url);
+      const photo = page.getByRole('button', { name: 'Ver ficha de ' + product.name });
+      await photo.locator('img').click();
+      await expect(page.locator('#modalTitle')).toHaveText(product.name);
+      await expect(img).toHaveAttribute('src', pictures[2]!.url);
+      await page.keyboard.press('Escape');
+      await expect(photo).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#quoteModalBackdrop')).toBeVisible();
+      await page.click('#closeQuoteModal');
+      await trigger.click();
+      await expect(img).toHaveAttribute('src', pictures[2]!.url);
+      await expect(img).toHaveAttribute('alt', 'Vista 2');
+      await expect(page.locator('#mImageCount')).toHaveText('1 de 5');
+      const thumbs = page.locator('#mThumbnails button');
+      await expect(thumbs).toHaveCount(5);
+      await expect(thumbs.first()).toHaveAttribute('aria-current', 'true');
+      await page.getByRole('button', { name: 'Imagen siguiente' }).click();
+      await expect(img).toHaveAttribute('src', pictures[0]!.url);
+      await thumbs.nth(2).click();
+      await expect(img).toHaveAttribute('alt', 'Vista 1');
+      await expect(thumbs.nth(2)).toHaveAttribute('aria-current', 'true');
+      await page.keyboard.press('ArrowRight');
+      await expect(img).toHaveAttribute('alt', 'Vista 3');
+      await page.keyboard.press('ArrowLeft');
+      await expect(img).toHaveAttribute('alt', 'Vista 1');
+      await thumbs.first().click();
+      await page.getByRole('button', { name: 'Imagen anterior' }).click();
+      await expect(img).toHaveAttribute('src', pictures[4]!.url);
+      await expect(thumbs.last()).toBeInViewport({ ratio: 0.95 });
+      expect(
+        await page.locator('.quote-modal').evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0);
+      await page.click('#mNext');
+      await expect(img).toHaveAttribute('src', pictures[2]!.url);
+      await page.click('#mNext');
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await expect(img).toHaveAttribute('src', pictures[2]!.url);
+      await page.click('#closeQuoteModal');
+      await page.click('.quote-trigger[data-quote-id="2"]');
+      await expect(page.locator('#mNext')).toBeHidden();
+      await expect(page.locator('#mThumbnails')).toBeHidden();
+      await expect(img).toHaveAttribute('src', products[1]!.images[0]!.url);
+      await page.click('#closeQuoteModal');
+      await page.click('.quote-trigger[data-quote-id="6"]');
+      await expect(page.locator('#mImageStage')).toHaveText('Sin imagen');
+      await expect(page.locator('#mPrev')).toBeHidden();
+      await expect(img).toHaveCount(0);
+    },
+  );
+}
+
+test('skips unsafe images, falls back to saved order and lets users leave a broken photo', async ({
+  page,
+}) => {
+  const { products } = createMockCatalogPayload();
+  const product = products[0]!;
+  const photo = product.images[0]!;
+  product.images = [
+    { ...photo, is_primary: false, sort_position: 3, url: 'https://example.invalid/missing.jpg' },
+    { ...photo, url: 'javascript:alert(1)' },
+    { ...photo, is_primary: false, sort_position: 1, alt_text: null },
+  ];
+  await mockCatalogApi(page, { products: [product] });
+  await page.route('https://example.invalid/**', (route) => route.abort());
+  await page.goto('/catalogo.html');
+  await page.click('.quote-trigger[data-quote-id="1"]');
+  await expect(page.locator('#mThumbnails button')).toHaveCount(2);
+  await expect(page.locator('#mImg')).toHaveAttribute('src', photo.url);
+  await expect(page.locator('#mImg')).toHaveAttribute('alt', product.name);
+  await page.click('#mNext');
+  await expect(page.locator('#mImageStage')).toHaveText('Imagen no disponible');
+  await page.click('#mPrev');
+  await expect(page.locator('#mImg')).toHaveAttribute('src', photo.url);
+});

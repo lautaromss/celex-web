@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo de Productos — Celex Group S.R.L.</title>
+  <meta name="description" content="Catálogo mayorista de instrumentos de medición y óptica de Celex Group S.R.L. Filtrá por categoría, marca líder o industria y solicitá cotización directa." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script>
+    (function () {
+      var base = __CELEX_API_BASE_URL__;
+      var opts = { credentials: 'omit', headers: { Accept: 'application/json' } };
+      function start(path) {
+        var p = fetch(base + path, opts);
+        p.catch(function () {});
+        return p;
+      }
+      window.__CELEX_CATALOG_PRELOAD__ = {
+        products: start('/api/products'),
+        categories: start('/api/categories?limit=100'),
+        tags: start('/api/tags?limit=100'),
+        brands: start('/api/brands'),
+        industries: start('/api/industries'),
+      };
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- site-header -->
+
+  <main>
+    <!-- COMPACT NAVY SWISS BANNER -->
+    <section class="catalog-hero">
+      <div class="catalog-hero-bg">
+        <img src="./assets/showroom-optica.jpg" alt="" aria-hidden="true" />
+      </div>
+      <div class="container catalog-hero-inner">
+        <div>
+          <div class="breadcrumb">
+            <a href="./index.html">Inicio</a> <span>/</span> <strong>Catálogo de Productos</strong>
+          </div>
+          <h1>Catálogo Mayorista<span>.</span></h1>
+          <p class="catalog-hero-lead">
+            Explorá nuestros instrumentos de medición y óptica. Filtrá por categoría, marca o rubro industrial y consultá disponibilidad o cotización mayorista de forma directa.
+          </p>
+        </div>
+        <div class="hero-quick-cats" id="heroQuickCats" role="group" aria-label="Filtro rápido de categoría principal">
+          <button type="button" class="hero-cat-btn active" data-hero-cat="all">Todos</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIDEBAR + PRODUCT GRID -->
+    <section class="catalog-workspace" aria-label="Listado filtrable de productos">
+      <div class="container">
+        <div class="workspace-grid">
+          <!-- LEFT FACETED SIDEBAR -->
+          <aside class="filter-rail" id="filterRail" aria-label="Filtros de catálogo">
+            <div class="rail-head">
+              <h2>Filtros Técnicos</h2>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" class="rail-reset" id="resetAllBtn">Limpiar</button>
+                <button type="button" class="rail-close-mobile" id="closeFilterMobile">Cerrar ✕</button>
+              </div>
+            </div>
+
+            <!-- SEARCH -->
+            <div class="filter-block">
+              <div class="filter-label">01 / Búsqueda</div>
+              <div class="search-box">
+                <input type="search" id="searchInput" autocomplete="off" placeholder="Código, modelo o palabra…" aria-label="Buscar producto" />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </div>
+            </div>
+
+            <!-- CATEGORY & SUBCATEGORY -->
+            <div class="filter-block">
+              <div class="filter-label">02 / Categoría</div>
+              <div class="cat-tree" id="catTree">
+                <div class="skeleton-stack" aria-hidden="true">
+                  <span class="skeleton-line w-80"></span>
+                  <span class="skeleton-line w-65"></span>
+                  <span class="skeleton-line w-70"></span>
+                  <span class="skeleton-line w-55"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- BRAND -->
+            <div class="filter-block" id="brandFilterBlock">
+              <div class="filter-label">03 / Marca Líder</div>
+              <div class="check-list" id="brandList">
+                <div class="skeleton-stack" aria-hidden="true">
+                  <span class="skeleton-line w-65"></span>
+                  <span class="skeleton-line w-70"></span>
+                  <span class="skeleton-line w-55"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- INDUSTRY -->
+            <div class="filter-block" id="industryFilterBlock">
+              <div class="filter-label">04 / Industria</div>
+              <div class="check-list" id="industryList">
+                <div class="skeleton-stack" aria-hidden="true">
+                  <span class="skeleton-line w-75"></span>
+                  <span class="skeleton-line w-60"></span>
+                  <span class="skeleton-line w-80"></span>
+                  <span class="skeleton-line w-50"></span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- MAIN PRODUCT STAGE -->
+          <div style="min-width:0;">
+            <div class="stage-topbar">
+              <div class="results-meta">
+                <button type="button" class="mobile-filter-btn" id="openFilterMobile" aria-expanded="false" aria-controls="filterRail">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <line x1="4" y1="6" x2="20" y2="6"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line>
+                  </svg>
+                  Filtros
+                </button>
+                <div class="results-count" id="resultsCount" role="status" tabindex="-1">Cargando catálogo…</div>
+                <div class="page-controls page-shortcuts" id="pageShortcuts" hidden>
+                  <button type="button" id="previousPage" aria-label="Página anterior">←</button>
+                  <button type="button" id="nextPage" aria-label="Página siguiente">→</button>
+                </div>
+              </div>
+              <div class="sort-wrap">
+                <label for="sortSelect">Ordenar:</label>
+                <select id="sortSelect" autocomplete="off">
+                  <option value="featured">Destacados</option>
+                  <option value="brand">Marca (A–Z)</option>
+                  <option value="sku">Código / SKU</option>
+                  <option value="name">Nombre (A–Z)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="active-chips" id="activeChips" aria-live="polite"></div>
+
+            <div class="tag-filters" id="tagFilterBlock" hidden>
+              <h2 class="filter-label" id="tagHeading">Etiquetas</h2>
+              <div class="tag-list" id="tagList" role="group" aria-labelledby="tagHeading"></div>
+            </div>
+
+            <div class="products-grid" id="productsGrid" aria-busy="true" tabindex="-1" role="group" aria-label="Productos"></div>
+            <nav class="page-controls pagination" id="pagination" aria-label="Páginas de productos" hidden></nav>
+
+            <div class="empty-state" id="emptyState" hidden>
+              <h3>No encontramos instrumentos con esos filtros</h3>
+              <p>Probá quitar alguna marca, industria o término de búsqueda, o consultanos directamente por el modelo que necesitás.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="emptyResetBtn">Ver todo el catálogo</button>
+            </div>
+
+            <div class="empty-state error-state" id="errorState" hidden role="alert">
+              <h3>No pudimos cargar el catálogo</h3>
+              <p id="errorStateMessage">Ocurrió un problema al consultar el servidor de productos. Intentá nuevamente en unos segundos.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="retryLoadBtn">Reintentar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- site-contact -->
+  </main>
+
+  <!-- site-footer -->
+
+  <!-- QUICK QUOTE & PRODUCT DETAIL MODAL -->
+  <div class="modal-backdrop" id="quoteModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="quote-modal">
+      <div class="modal-top">
+        <span>Ficha y Cotización · Atención Mayorista</span>
+        <button type="button" class="modal-close" id="closeQuoteModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-product">
+        <div class="product-gallery" role="group" aria-label="Imágenes del producto">
+          <div class="modal-img-box" id="mImgBox">
+            <button type="button" class="gallery-arrow" id="mPrev" aria-label="Imagen anterior" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+            </button>
+            <button type="button" id="mEnlarge" aria-label="Ampliar imagen" aria-haspopup="dialog">
+              <span id="mImageStage"></span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+            </button>
+            <button type="button" class="gallery-arrow" id="mNext" aria-label="Imagen siguiente" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+            </button>
+            <span id="mImageCount" role="status" aria-atomic="true" hidden></span>
+          </div>
+          <div id="mThumbnails" aria-label="Miniaturas" role="group" hidden></div>
+        </div>
+        <div>
+          <div class="modal-sku" id="mSku"></div>
+          <h3 class="modal-title" id="modalTitle"></h3>
+          <div class="modal-desc" id="mDesc"></div>
+        </div>
+      </div>
+      <div class="modal-specs" id="mSpecsWrap" hidden>
+        <div class="modal-specs-title">Características técnicas</div>
+        <div class="modal-specs-body" id="mSpecs"></div>
+      </div>
+      <div class="modal-channels">
+        <p class="modal-channels-note">Elegí tu canal de contacto preferido. El producto se pre-completa automáticamente:</p>
+        <a id="mWaLink" href="#" target="_blank" rel="noopener" class="modal-ch-btn wa">
+          <div class="modal-ch-left">
+            <span class="modal-ch-ico">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.82 14.01c-.24.68-1.41 1.31-1.95 1.39-.51.08-1.16.11-1.87-.12-.43-.14-.99-.32-1.7-.63-2.99-1.29-4.94-4.3-5.09-4.5-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.84 2.05.91 2.2.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.45.52-.15.15-.3.31-.13.61.17.3.77 1.27 1.65 2.05 1.13 1.01 2.09 1.32 2.39 1.47.3.15.47.12.64-.07.17-.2.74-.87.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.82 2.03.97.3.15.5.22.57.35.07.12.07.72-.17 1.4z"/>
+              </svg>
+            </span>
+            <div><strong>WhatsApp · +54 9 11 6735-7139</strong><small>Mensaje listo con datos del instrumento</small></div>
+          </div>
+          <span class="modal-ch-go">Abrir →</span>
+        </a>
+        <a id="mMailLink" href="#" class="modal-ch-btn">
+          <div class="modal-ch-left">
+            <span class="modal-ch-ico">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="1" /><path d="m22 6-10 7L2 6" /></svg>
+            </span>
+            <div><strong>Correo · info@celex.com.ar</strong><small>Solicitud formal de presupuesto mayorista</small></div>
+          </div>
+          <span class="modal-ch-go">Enviar →</span>
+        </a>
+        <a href="tel:+541145859012" class="modal-ch-btn">
+          <div class="modal-ch-left">
+            <span class="modal-ch-ico">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
+            </span>
+            <div><strong>Teléfonos · (011) 4585-9012 / 2124-0262</strong><small>Atención telefónica directa para cotizaciones</small></div>
+          </div>
+          <span class="modal-ch-go">Llamar →</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <dialog class="image-viewer" id="imageViewer" aria-labelledby="viewerTitle">
+    <div class="viewer-bar">
+      <h2 id="viewerTitle"></h2>
+      <span id="viewerCount" aria-live="polite" aria-atomic="true"></span>
+      <button type="button" id="viewerClose" aria-label="Cerrar imagen ampliada" autofocus>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+      </button>
+    </div>
+    <div class="viewer-stage" id="viewerStage">
+      <img id="viewerImage" alt="" draggable="false" />
+      <span id="viewerError" role="status" hidden>Imagen no disponible</span>
+    </div>
+    <div class="viewer-controls">
+      <button type="button" id="viewerPrev" aria-label="Imagen anterior">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <div class="viewer-zoom" role="group" aria-label="Zoom">
+        <button type="button" id="viewerOut" aria-label="Alejar">−</button>
+        <button type="button" id="viewerReset" aria-label="Restablecer zoom">100%</button>
+        <button type="button" id="viewerIn" aria-label="Acercar">+</button>
+      </div>
+      <button type="button" id="viewerNext" aria-label="Imagen siguiente">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/pages/catalog/main.ts"></script>
+</body>
+</html>
