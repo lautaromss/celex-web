@@ -8,7 +8,7 @@ test.describe('Home page integration', () => {
     await page.goto('/index.html');
     await request;
 
-    // Hero slider cycles and wraps around
+    // Hero slider cycles and wraps around (2 real showroom slides)
     await expect(page.locator('#slideIdx')).toHaveText('01');
     await page.locator('#nextSlide').click();
     await expect(page.locator('#slideIdx')).toHaveText('02');
@@ -16,13 +16,18 @@ test.describe('Home page integration', () => {
     await page.locator('#prevSlide').click();
     await expect(page.locator('#slideIdx')).toHaveText('01');
     await page.locator('#prevSlide').click();
-    await expect(page.locator('#slideIdx')).toHaveText('03');
+    await expect(page.locator('#slideIdx')).toHaveText('02');
 
-    // Featured products render cleanly with prominent catalog CTA and no filter tabs
+    // Brand cards link directly to brand-filtered catalog views
+    await expect(page.locator('.brands-grid a.brand-cell')).toHaveCount(5);
+    await expect(page.locator('.brands-grid a.brand-cell').first()).toHaveAttribute('href', './catalogo.html?brand=tfa-germany');
+
+    // Featured products render cleanly with deep links to catalog modal and prominent CTA
     const allCards = page.locator('#featuredProductsGrid .product-card');
     await expect(allCards.first()).toBeVisible();
     expect(await allCards.count()).toBe(3);
     await expect(allCards.first()).toContainText('TFA 30.3039.IT');
+    await expect(allCards.first().locator('.product-name-link')).toHaveAttribute('href', './catalogo.html?product=klimalogg-pro');
     await expect(page.locator('.featured-head .featured-cta')).toHaveAttribute('href', './catalogo.html');
 
     // Industries 2x5 matrix links cleanly into filtered catalog views
@@ -309,9 +314,10 @@ test.describe('Catalog page integration', () => {
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText('TFA 30.3039.IT');
 
-    // Quote modal opens, sanitizes script tags, and closes on Escape
+    // Quote modal opens, syncs deep-link URL, sanitizes script tags, and closes cleanly on Escape
     await cards.first().locator('.quote-trigger').click();
     await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
+    await expect(page).toHaveURL(/\?q=KlimaLogg&product=klimalogg-pro$/);
     await expect(page.locator('#modalTitle')).toContainText('KlimaLogg Pro');
     await expect(page.locator('#mSpecsWrap')).toBeVisible();
     await expect(page.locator('#mWaLink')).toHaveAttribute('href', /TFA%2030\.3039\.IT|TFA\+30\.3039\.IT/);
@@ -320,12 +326,39 @@ test.describe('Catalog page integration', () => {
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#quoteModalBackdrop')).not.toHaveClass(/open/);
+    await expect(page).toHaveURL(/\?q=KlimaLogg$/);
+
+    // Direct SKU deep link normalizes to slug and auto-opens the product modal
+    await page.goto('/catalogo.html?product=LUFT+TK1272');
+    await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
+    await expect(page.locator('#modalTitle')).toContainText('Termocupla Doble Entrada TK1272');
+    await expect(page).toHaveURL(/\?product=termocupla-tk1272$/);
+    await page.locator('#closeQuoteModal').click();
+    await expect(page.locator('#quoteModalBackdrop')).not.toHaveClass(/open/);
+    await expect(page).toHaveURL(/\/catalogo\.html$/);
 
     // Empty state + reset
     await page.locator('#searchInput').fill('producto-inexistente-xyz');
     await expect(page.locator('#emptyState')).toBeVisible();
     await page.locator('#emptyResetBtn').click();
     await expect(cards).toHaveCount(6);
+  });
+
+  test('featured home card deep-links into catalog modal and mobile search stays visible', async ({ page }) => {
+    await mockCatalogApi(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/index.html');
+    await page.locator('#featuredProductsGrid .product-card .product-name-link').first().click();
+    await expect(page).toHaveURL(/\/catalogo\.html\?product=klimalogg-pro$/);
+    await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
+    await expect(page.locator('#modalTitle')).toContainText('KlimaLogg Pro');
+    await page.locator('#closeQuoteModal').click();
+    await expect(page.locator('#quoteModalBackdrop')).not.toHaveClass(/open/);
+    // Search bar is directly visible above the products grid on mobile without opening filters
+    await expect(page.locator('#filterRail')).toBeHidden();
+    await expect(page.locator('#searchInput')).toBeVisible();
+    await page.locator('#searchInput').fill('TK1272');
+    await expect(page.locator('#productsGrid .product-card:not(.skeleton-card)')).toHaveCount(1);
   });
 
   test('error state displays on API failure and recovers on retry', async ({ page }) => {

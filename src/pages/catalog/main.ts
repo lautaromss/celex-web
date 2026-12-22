@@ -35,6 +35,8 @@ let categoryById = new Map<number, ApiCategory>();
 let rootIdByCategoryId = new Map<number, number>();
 let catalogReady = false;
 let editingSearch = false;
+let currentPage = 1;
+let activeProduct: CatalogProduct | null = null;
 
 function rebuildCategoryLookups(): void {
   categoryById = new Map(snapshot.categories.map((cat) => [cat.id, cat]));
@@ -442,10 +444,13 @@ function renderChips(): void {
 
 let quoteTrigger: HTMLButtonElement | undefined;
 
-function openQuoteModal(trigger: HTMLButtonElement): void {
-  const product = snapshot.products.find((item) => item.id === Number(trigger.dataset.quoteId));
-  if (!product) return;
+function openQuoteModal(
+  product: CatalogProduct,
+  trigger?: HTMLButtonElement,
+  syncHistory = true,
+): void {
   quoteTrigger = trigger;
+  activeProduct = product;
 
   const metaParts = [product.sku, product.brandName, product.primaryCategoryLabel].filter(
     (part): part is string => Boolean(part),
@@ -482,10 +487,20 @@ function openQuoteModal(trigger: HTMLButtonElement): void {
   showGallery(product.images);
   backdrop.querySelector('.quote-modal')!.scrollTop = 0;
   getById('closeQuoteModal').focus({ preventScroll: true });
+
+  if (syncHistory) {
+    syncUrl(currentPage, 'push');
+  }
 }
 
-function closeQuoteModal(): void {
-  getById('quoteModalBackdrop').classList.remove('open');
+function closeQuoteModal(syncHistory = true): void {
+  const backdrop = getById('quoteModalBackdrop');
+  const wasOpen = backdrop.classList.contains('open') || activeProduct !== null;
+  backdrop.classList.remove('open');
+  activeProduct = null;
+  if (wasOpen && syncHistory) {
+    syncUrl(currentPage, 'restore');
+  }
   quoteTrigger?.focus({ preventScroll: true });
   quoteTrigger = undefined;
 }
@@ -598,7 +613,7 @@ type HistoryMode = 'push' | 'restore' | 'search';
 
 function syncUrl(page: number, mode: HistoryMode): void {
   if (!catalogReady) return;
-  const url = catalogUrl(new URL(window.location.href), snapshot, state, page);
+  const url = catalogUrl(new URL(window.location.href), snapshot, state, page, activeProduct);
   const replace = mode === 'restore' || (mode === 'search' && editingSearch);
   editingSearch = mode === 'search';
   if (url.href === window.location.href) return;
@@ -611,6 +626,7 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
   const list = getFilteredProducts();
   const pages = Math.ceil(list.length / PRODUCTS_PER_PAGE);
   const page = Math.max(1, Math.min(requestedPage, pages));
+  currentPage = page;
   const start = (page - 1) * PRODUCTS_PER_PAGE;
   const visible = list.slice(start, start + PRODUCTS_PER_PAGE);
   getById('resultsCount').innerHTML = pages > 1
@@ -660,7 +676,8 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
 
   queryAll<HTMLButtonElement>('[data-quote-id]', grid).forEach((btn) => {
     btn.addEventListener('click', () => {
-      openQuoteModal(btn);
+      const product = snapshot.products.find((item) => item.id === Number(btn.dataset.quoteId));
+      if (product) openQuoteModal(product, btn);
     });
   });
 }
@@ -681,9 +698,15 @@ function refreshAll(page = 1, mode: HistoryMode = 'push'): void {
 }
 
 function restoreFromUrl(): void {
-  const { filters, page } = readCatalogUrl(new URLSearchParams(window.location.search), snapshot);
+  const { filters, page, product } = readCatalogUrl(new URLSearchParams(window.location.search), snapshot);
   state = filters;
+  activeProduct = product;
   refreshAll(page, 'restore');
+  if (product) {
+    openQuoteModal(product, undefined, false);
+  } else {
+    closeQuoteModal(false);
+  }
 }
 
 function showErrorState(error: unknown): void {
@@ -761,7 +784,7 @@ function wireEvents(): void {
     void loadCatalog(false);
   });
 
-  getById('closeQuoteModal').addEventListener('click', closeQuoteModal);
+  getById('closeQuoteModal').addEventListener('click', () => closeQuoteModal());
   const backdrop = getById('quoteModalBackdrop');
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) closeQuoteModal();

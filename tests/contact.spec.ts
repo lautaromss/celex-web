@@ -17,4 +17,6 @@ test('shared contact channels preserve catalog quote messages', async ({ page })
   expect(wa.searchParams.get('text')).toContain('desde el catálogo web');
   await expect(contact.locator('#mailCard')).toHaveAttribute('href', /subject=Solicitud%20de%20cotizaci/);
   await expect(contact.locator('a[href^="tel:"]')).toHaveCount(3);
+  await expect(contact.locator('.address-map-link')).toHaveAttribute('href', 'https://maps.app.goo.gl/A8c9eHjF8Bxjkia5A');
+  await expect(contact).toContainText('8:00 a 16:45');
 });

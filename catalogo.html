@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Catálogo de Productos — Celex Group S.R.L.</title>
   <meta name="description" content="Catálogo mayorista de instrumentos de medición y óptica de Celex Group S.R.L. Filtrá por categoría, marca líder o industria y solicitá cotización directa." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_AR" />
+  <meta property="og:site_name" content="Celex Group S.R.L." />
+  <meta property="og:title" content="Catálogo Mayorista — Celex Group S.R.L." />
+  <meta property="og:description" content="Explorá el catálogo mayorista de instrumentos de medición, meteorología y óptica. Filtrá por categoría, marca o industria." />
+  <meta property="og:image" content="https://celex.com.ar/assets/showroom-optica.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <script>
     (function () {
@@ -43,7 +50,7 @@
           <div class="breadcrumb">
             <a href="./index.html">Inicio</a> <span>/</span> <strong>Catálogo de Productos</strong>
           </div>
-          <h1>Catálogo Mayorista<span>.</span></h1>
+          <h1>Catálogo mayorista<span>.</span></h1>
           <p class="catalog-hero-lead">
             Explorá nuestros instrumentos de medición y óptica. Filtrá por categoría, marca o rubro industrial y consultá disponibilidad o cotización mayorista de forma directa.
           </p>
@@ -68,20 +75,9 @@
               </div>
             </div>
 
-            <!-- SEARCH -->
-            <div class="filter-block">
-              <div class="filter-label">01 / Búsqueda</div>
-              <div class="search-box">
-                <input type="search" id="searchInput" autocomplete="off" placeholder="Código, modelo o palabra…" aria-label="Buscar producto" />
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-              </div>
-            </div>
-
             <!-- CATEGORY & SUBCATEGORY -->
             <div class="filter-block">
-              <div class="filter-label">02 / Categoría</div>
+              <div class="filter-label">Categoría</div>
               <div class="cat-tree" id="catTree">
                 <div class="skeleton-stack" aria-hidden="true">
                   <span class="skeleton-line w-80"></span>
@@ -94,7 +90,7 @@
 
             <!-- BRAND -->
             <div class="filter-block" id="brandFilterBlock">
-              <div class="filter-label">03 / Marca Líder</div>
+              <div class="filter-label">Marca</div>
               <div class="check-list" id="brandList">
                 <div class="skeleton-stack" aria-hidden="true">
                   <span class="skeleton-line w-65"></span>
@@ -106,7 +102,7 @@
 
             <!-- INDUSTRY -->
             <div class="filter-block" id="industryFilterBlock">
-              <div class="filter-label">04 / Industria</div>
+              <div class="filter-label">Industria</div>
               <div class="check-list" id="industryList">
                 <div class="skeleton-stack" aria-hidden="true">
                   <span class="skeleton-line w-75"></span>
@@ -120,6 +116,15 @@
 
           <!-- MAIN PRODUCT STAGE -->
           <div style="min-width:0;">
+            <div class="stage-search">
+              <div class="search-box">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="searchInput" autocomplete="off" placeholder="Buscar por nombre, código SKU o palabra clave…" aria-label="Buscar producto" />
+              </div>
+            </div>
+
             <div class="stage-topbar">
               <div class="results-meta">
                 <button type="button" class="mobile-filter-btn" id="openFilterMobile" aria-expanded="false" aria-controls="filterRail">

@@ -181,6 +181,14 @@
 }
 
 .contact-address-strip strong { color: var(--ink); }
+.address-map-link {
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  transition: color 0.16s ease, text-decoration-color 0.16s ease;
+}
+.address-map-link:hover { color: var(--blue); text-decoration-color: var(--blue); }
 .contact-address-strip span.mono { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--blue); text-transform: uppercase; letter-spacing: 0.06em; }
 
 

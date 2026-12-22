@@ -189,7 +189,7 @@ body {
   top: 0;
   left: 0;
   height: 100%;
-  width: 33.33%;
+  width: 50%;
   background: var(--amber);
   transition: transform 0.35s ease;
 }
@@ -311,6 +311,7 @@ body {
 .brand-cell:last-child { border-right: none; }
 
 .brand-cell:hover { background: var(--blue-tint); }
+.brand-cell:hover .brand-go { color: var(--blue-dark); transform: translateX(3px); }
 
 .brand-logo-box {
   height: 52px;
@@ -327,6 +328,9 @@ body {
 .brand-meta {
   text-align: center;
   width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding-top: 12px;
   border-top: 1px solid var(--rule);
 }
@@ -342,6 +346,17 @@ body {
 }
 
 .brand-spec { font-size: 13.5px; color: var(--ink-muted); margin-top: 5px; line-height: 1.45; }
+
+.brand-go {
+  margin-top: auto;
+  padding-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--blue);
+  display: inline-block;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
 
 /* SECTIONS */
 .section-surface { background: var(--surface); }
@@ -544,7 +559,16 @@ body {
   height: 214px;
 }
 
-.product-stage img { max-width: 184px; max-height: 184px; width: auto; height: auto; object-fit: contain; }
+.product-stage img {
+  max-width: 184px;
+  max-height: 184px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transition: transform 0.2s ease;
+}
+
+.product-card:hover .product-stage img { transform: scale(1.03); }
 
 .product-info {
   padding: 18px 20px 20px;
@@ -567,18 +591,31 @@ body {
 
 .product-code span { color: var(--ink-light); font-weight: 500; }
 .product-name { font-family: var(--font-display); font-size: 17px; font-weight: 700; line-height: 1.28; }
+.product-name-link { color: var(--ink); transition: color 0.16s ease; }
+.product-name-link:hover, .product-card:hover .product-name-link { color: var(--blue); }
 .product-spec { font-size: 14px; color: var(--ink-muted); line-height: 1.5; }
 
-.product-action {
+.product-actions {
   margin-top: auto;
   padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.product-detail-link,
+.product-action {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--blue);
 }
 
-.product-action:hover { text-decoration: underline; }
+.product-detail-link { color: var(--blue); }
+.product-action { color: var(--ink-muted); transition: color 0.16s ease; }
+.product-action:hover { color: var(--blue); text-decoration: underline; }
+.product-detail-link:hover { text-decoration: underline; }
 
 /* CLICKABLE SECTORS MATRIX (2x5 SWISS GRID) */
 .sector-grid {

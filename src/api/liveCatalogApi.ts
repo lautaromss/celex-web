@@ -168,6 +168,8 @@ export async function fetchFeaturedProducts() {
   return products.filter(item => item.featured && item.published).map(item => {
     const image = catalogImages(item)[0];
     return {
+      id: item.id,
+      slug: item.slug?.trim() || '',
       sku: item.sku?.trim() || '',
       name: item.name,
       category: pickPrimaryCategoryLabel(item.category_ids, byId, depthById),

@@ -7,9 +7,8 @@ import { escapeHtml, getById, queryAll } from '../../utils/dom';
 type FeaturedProduct = Awaited<ReturnType<typeof fetchFeaturedProducts>>[number];
 
 const HERO_LABELS = [
-  'Showroom Técnico · CABA',
-  'Medición y Control Ambiental',
-  'Instrumentos Ópticos',
+  'Showroom Técnico · Medición y Meteorología',
+  'Showroom Técnico · Óptica y Barometría',
 ] as const;
 
 function initHeroSlider(): void {
@@ -69,20 +68,25 @@ function renderFeaturedCard(product: FeaturedProduct): string {
   const modelLabel = product.sku && !product.name.includes(product.sku)
     ? `${product.sku} ${product.name}`
     : product.name;
+  const productKey = product.slug || product.sku || String(product.id);
+  const productHref = `./catalogo.html?product=${encodeURIComponent(productKey)}`;
   const image = product.imageUrl
     ? `<img src="${escapeHtml(product.imageUrl)}" alt="${escapeHtml(product.imageAlt)}" loading="lazy" />`
     : '<span>Imagen no disponible</span>';
 
   return `
     <article class="product-card">
-      <div class="product-stage">
+      <a href="${escapeHtml(productHref)}" class="product-stage" aria-label="Ver ficha de ${escapeHtml(product.name)}">
         ${image}
-      </div>
+      </a>
       <div class="product-info">
         <div class="product-code">${escapeHtml(product.sku)} <span>${escapeHtml(product.category ?? '')}</span></div>
-        <h3 class="product-name">${escapeHtml(product.name)}</h3>
+        <h3 class="product-name"><a href="${escapeHtml(productHref)}" class="product-name-link">${escapeHtml(product.name)}</a></h3>
         <p class="product-spec">${escapeHtml(product.description)}</p>
-        <a href="#contacto" class="product-action" data-model="${escapeHtml(modelLabel)}">Consultar disponibilidad →</a>
+        <div class="product-actions">
+          <a href="${escapeHtml(productHref)}" class="product-detail-link">Ver ficha →</a>
+          <a href="#contacto" class="product-action" data-model="${escapeHtml(modelLabel)}">Consultar →</a>
+        </div>
       </div>
     </article>
   `;
