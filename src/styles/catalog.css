@@ -218,15 +218,19 @@ body {
   align-items: center;
 }
 
-.stage-search {
-  margin-bottom: 14px;
+.catalog-controls {
+  display: flex;
+  flex: 1 1 450px;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
 }
 
-.search-box { position: relative; }
+.search-box { position: relative; flex: 1; min-width: 0; }
 
 .search-box input {
   width: 100%;
-  height: 46px;
+  height: 36px;
   padding: 0 14px 0 42px;
   border: 1px solid var(--rule-strong);
   background: #FFFFFF;
@@ -936,7 +940,8 @@ button.product-stage:focus-visible { outline-offset: -3px; }
 
 @media (max-width: 600px) {
   .stage-topbar { padding: 12px; gap: 10px; justify-content: space-between; }
-  .results-meta { display: contents; }
+  .results-meta, .catalog-controls { display: contents; }
+  .search-box { order: -1; flex-basis: 100%; }
   .results-count { order: 1; font-size: 12px; letter-spacing: 0; scroll-margin-top: 136px; }
   .page-shortcuts { order: 2; }
   .mobile-filter-btn { padding-inline: 10px; }

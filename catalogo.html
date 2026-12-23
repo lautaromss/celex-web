@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Catálogo de Productos — Celex Group S.R.L.</title>
-  <meta name="description" content="Catálogo mayorista de instrumentos de medición y óptica de Celex Group S.R.L. Filtrá por categoría, marca líder o industria y solicitá cotización directa." />
+  <meta name="description" content="Catálogo mayorista de instrumentos de medición y óptica de Celex Group S.R.L. Filtrá por categoría, marca o industria y solicitá cotización directa." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="es_AR" />
   <meta property="og:site_name" content="Celex Group S.R.L." />
@@ -116,15 +116,6 @@
 
           <!-- MAIN PRODUCT STAGE -->
           <div style="min-width:0;">
-            <div class="stage-search">
-              <div class="search-box">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <input type="search" id="searchInput" autocomplete="off" placeholder="Buscar por nombre, código SKU o palabra clave…" aria-label="Buscar producto" />
-              </div>
-            </div>
-
             <div class="stage-topbar">
               <div class="results-meta">
                 <button type="button" class="mobile-filter-btn" id="openFilterMobile" aria-expanded="false" aria-controls="filterRail">
@@ -139,14 +130,22 @@
                   <button type="button" id="nextPage" aria-label="Página siguiente">→</button>
                 </div>
               </div>
-              <div class="sort-wrap">
-                <label for="sortSelect">Ordenar:</label>
-                <select id="sortSelect" autocomplete="off">
-                  <option value="featured">Destacados</option>
-                  <option value="brand">Marca (A–Z)</option>
-                  <option value="sku">Código / SKU</option>
-                  <option value="name">Nombre (A–Z)</option>
-                </select>
+              <div class="catalog-controls">
+                <div class="search-box">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input type="search" id="searchInput" autocomplete="off" placeholder="Buscar por nombre, código SKU o palabra clave…" aria-label="Buscar producto" />
+                </div>
+                <div class="sort-wrap">
+                  <label for="sortSelect">Ordenar:</label>
+                  <select id="sortSelect" autocomplete="off">
+                    <option value="featured">Destacados</option>
+                    <option value="brand">Marca (A–Z)</option>
+                    <option value="sku">Código / SKU</option>
+                    <option value="name">Nombre (A–Z)</option>
+                  </select>
+                </div>
               </div>
             </div>
 
