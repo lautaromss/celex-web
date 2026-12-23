@@ -10,6 +10,7 @@ export interface ApiProductImage {
 
 export interface ApiProduct {
   id: number;
+  sort_position: number;
   legacy_id: number | null;
   type: string;
   name: string;

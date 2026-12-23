@@ -58,6 +58,45 @@ test.describe('Home page integration', () => {
 });
 
 test.describe('Catalog page integration', () => {
+  test('catalogue order respects positions, breaks ties by descending ID and survives filtering', async ({ page }) => {
+    const { products } = createMockCatalogPayload();
+    const positions = [10, 0, 10, 20, 30, 5];
+    await mockCatalogApi(page, {
+      products: products.map((product, i) => ({ ...product, sort_position: positions[i]! })),
+    });
+    await page.goto('/catalogo.html');
+    const names = page.locator('#productsGrid .product-name');
+    const sort = page.locator('#sortSelect');
+    const byId = (...ids: number[]) => ids.map(id => products[id - 1]!.name);
+    await expect(names).toHaveText(byId(2, 6, 3, 1, 4, 5));
+    await page.locator('[data-hero-cat-id="10"]').click();
+    await expect(names).toHaveText(byId(2, 6, 3, 1));
+    await sort.selectOption('name');
+    await expect(names).toHaveText(byId(3, 1, 6, 2));
+    await sort.selectOption({ label: 'Orden de catálogo' });
+    await expect(names).toHaveText(byId(2, 6, 3, 1));
+    expect(new URL(page.url()).searchParams.has('sort')).toBe(false);
+  });
+
+  test('category and industry filters use positions and Spanish names for ties', async ({ page }) => {
+    const { categories, industries } = createMockCatalogPayload();
+    await mockCatalogApi(page);
+    await page.route('**/api/categories?**', route => route.fulfill({
+      json: categories.map(cat => ({ ...cat, sort_position: [11, 20].includes(cat.id) ? 0 : 1 })),
+    }));
+    await page.route('**/api/industries', route => route.fulfill({
+      json: industries.map(ind => ({ ...ind, sort_position: ind.id === 101 ? 0 : 1 })),
+    }));
+    await page.goto('/catalogo.html');
+    await expect(page.locator('#heroQuickCats button')).toHaveText([/^Todos/, /^Óptica/, /^Medición/]);
+    await expect(page.locator('#catTree .subcat-btn span:first-child')).toHaveText([
+      'Lupas LED', 'Telescopios', 'Termohigrómetros', 'Estaciones Meteorológicas', 'Termómetros y Termocuplas',
+    ]);
+    await expect(page.locator('#industryList .check-item-left span')).toHaveText([
+      'Química', 'Alimentos', 'Laboratorios', 'Óptica',
+    ]);
+  });
+
   test('shared filters and page survive reload, Back and Forward without extra API calls', async ({ page }) => {
     const sample = createMockCatalogPayload().products[5];
     const products = Array.from({ length: 55 }, (_, i) => ({
@@ -116,7 +155,7 @@ test.describe('Catalog page integration', () => {
     await expect(search).toHaveValue('');
     await expect(sort).toHaveValue('sku');
     await page.goBack();
-    await expect(sort).toHaveValue('featured');
+    await expect(sort).toHaveValue('position');
     await page.goBack();
     await expect(industries).toHaveCount(1);
     await expect(results).toContainText('1–24 de 27');
@@ -138,7 +177,7 @@ test.describe('Catalog page integration', () => {
     expect(params().has('page')).toBe(false);
     await page.locator('#chipsClearAll').click();
     await expect(page).toHaveURL(/catalogo\.html\?utm_source=mail#catalogo$/);
-    await expect(sort).toHaveValue('featured');
+    await expect(sort).toHaveValue('position');
     await page.goBack();
     await expect(brands).toHaveCount(1);
     await page.goBack();
@@ -224,9 +263,10 @@ test.describe('Catalog page integration', () => {
     const products = Array.from({ length: 105 }, (_, i) => ({
       ...sample,
       id: i + 1,
+      sort_position: i + 1,
       slug: `item-${i + 1}`,
       sku: `ITEM-${i + 1}`,
-    }));
+    })).reverse();
     const requests: string[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
@@ -269,6 +309,7 @@ test.describe('Catalog page integration', () => {
     const products = Array.from({ length: 353 }, (_, index) => ({
       ...sample,
       id: index + 1,
+      sort_position: index + 1,
       sku: `TEST-${index + 1}`,
       tag_ids: [index < 48 ? 1 : 2],
     }));

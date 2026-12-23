@@ -219,6 +219,8 @@ export async function fetchLiveCatalog(usePreload = true): Promise<LiveCatalogSn
 
   const products: CatalogProduct[] = rawProducts
     .filter((item) => item.published !== false)
+    // Keep the default catalogue order across filters and pages. Match the API's tie-break.
+    .sort((a, b) => a.sort_position - b.sort_position || b.id - a.id)
     .map((item) => {
       const brand = item.brand_id !== null ? (brandById.get(item.brand_id) ?? null) : null;
       const validIndustryIds = item.industry_ids.filter((id) => industryById.has(id));

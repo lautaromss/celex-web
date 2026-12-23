@@ -47,6 +47,7 @@ export function createMockCatalogPayload(baseUrl = `http://127.0.0.1:${process.e
   const products: ApiProduct[] = [
     {
       id: 1,
+      sort_position: 1,
       legacy_id: null,
       type: 'simple',
       name: 'KlimaLogg Pro Termohigrómetro Datalogger',
@@ -73,6 +74,7 @@ export function createMockCatalogPayload(baseUrl = `http://127.0.0.1:${process.e
     },
     {
       id: 2,
+      sort_position: 2,
       legacy_id: null,
       type: 'simple',
       name: 'Termocupla Doble Entrada TK1272',
@@ -99,6 +101,7 @@ export function createMockCatalogPayload(baseUrl = `http://127.0.0.1:${process.e
     },
     {
       id: 3,
+      sort_position: 3,
       legacy_id: null,
       type: 'simple',
       name: 'Estación Meteorológica Inalámbrica View',
@@ -125,6 +128,7 @@ export function createMockCatalogPayload(baseUrl = `http://127.0.0.1:${process.e
     },
     {
       id: 4,
+      sort_position: 4,
       legacy_id: null,
       type: 'simple',
       name: 'Lupa Técnica Iluminada LED 5X',
@@ -151,6 +155,7 @@ export function createMockCatalogPayload(baseUrl = `http://127.0.0.1:${process.e
     },
     {
       id: 5,
+      sort_position: 5,
       legacy_id: null,
       type: 'simple',
       name: 'Telescopio Refractor 70/700',
@@ -177,6 +182,7 @@ export function createMockCatalogPayload(baseUrl = `http://127.0.0.1:${process.e
     },
     {
       id: 6,
+      sort_position: 6,
       legacy_id: null,
       type: 'simple',
       name: 'Sensor Ambiental Sin Imagen Demo',

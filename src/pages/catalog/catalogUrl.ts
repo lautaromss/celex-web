@@ -46,7 +46,7 @@ export function defaultFilters(): CatalogUIState {
     brandIds: new Set(),
     industryIds: new Set(),
     q: '',
-    sort: 'featured',
+    sort: 'position',
   };
 }
 
@@ -165,7 +165,7 @@ export function catalogUrl(
   appendSlugs('brand', snapshot.brands, filters.brandIds);
   appendSlugs('industry', snapshot.industries, filters.industryIds);
   if (filters.q) params.set('q', filters.q);
-  if (filters.sort !== 'featured') params.set('sort', filters.sort);
+  if (filters.sort !== 'position') params.set('sort', filters.sort);
   if (page > 1) params.set('page', String(page));
   if (activeProduct) params.set('product', productUrlKey(activeProduct));
   return url;

@@ -1,7 +1,7 @@
 import type { ApiProduct, ApiBrand, ApiProductImage } from './liveCatalog';
 
 export type CategoryId = 'medicion' | 'optica';
-export type CatalogSort = 'featured' | 'brand' | 'sku' | 'name';
+export type CatalogSort = 'position' | 'brand' | 'sku' | 'name';
 
 export type ProductImageInput = Omit<ApiProductImage, 'id' | 'product_id'>;
 
