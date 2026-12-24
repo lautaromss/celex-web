@@ -56,6 +56,14 @@ New files stay local until save. Successful uploads are reused if you retry in t
 - **Shareable links** use `cat` for the category slug, repeated `tag`, `brand` and `industry` parameters for multiple selections, `q` for search, `sort` for `brand`, `sku` or `name`, and `page` for the one-based page. For example, `/catalogo.html?cat=accesorios-de-telescopios&tag=prismas&tag=filtros-lunares&sort=name`. The default order and first page are omitted. Back and Forward restore selections locally, with consecutive keystrokes grouped into one search edit.
 - **Home** loads published featured products from `/api/products?featured=true` and category labels from `/api/categories?limit=100`. Category filters appear when there are multiple groups.
 
+## PDF catalogue
+
+The home page and catalogue link directly to `GET /api/catalogue/download` using the API origin configured at build time. The browser downloads the last published file. Filters do not change its contents. The frontend never needs R2 credentials.
+
+Open **Catálogo PDF** in the signed-in admin panel to check publication status, the next scheduled update, file details and missing images. Times are displayed in the browser's time zone. Daily counters use UTC. **Actualizar estado** reads `GET /api/admin/catalogue/status`. **Generar ahora** sends one authenticated `POST /api/admin/catalogue/generate` and waits for the result. A manual publication consumes browser allowance and leaves the hourly schedule unchanged. After a connection error, check the status before trying again.
+
+The backend's named `remote` development environment omits the private PDF binding, so it may return 503 even when product editing works. Use `npm run test:ui -- tests/cataloguePdf.spec.ts` to exercise the controls with mocked API responses and no live publication.
+
 ## Cloudflare development deployment
 
 Run `npm ci` and `npm run deploy:dev` with Wrangler authenticated to the Celupamedicion account.

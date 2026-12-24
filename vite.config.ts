@@ -42,7 +42,9 @@ export default defineConfig(({ mode }) => {
       {
         name: 'inject-api-base-url',
         transformIndexHtml(html) {
-          return html.replace('__CELEX_API_BASE_URL__', JSON.stringify(apiBaseUrl));
+          return html
+            .replace('__CELEX_API_BASE_URL__', JSON.stringify(apiBaseUrl))
+            .replaceAll('{{cataloguePdf}}', apiBaseUrl + '/api/catalogue/download');
         },
       },
     ],

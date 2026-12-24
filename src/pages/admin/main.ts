@@ -1,13 +1,14 @@
 import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
+import { setupCataloguePdf } from './cataloguePdf';
 import { startSession } from './session';
 import { ApiError } from '../../api/client';
 import { extractPlainText } from '../../utils/sanitize';
 import type { CatalogData, CategoryId, Product, Subcategory } from '../../types/catalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 
-type AdminView = 'products' | 'subcategories' | 'industries';
+type AdminView = 'products' | 'subcategories' | 'industries' | 'pdf';
 
 interface AdminFilters {
   q: string;
@@ -31,6 +32,7 @@ interface AdminUIState {
 const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
   products: { kicker: '01 / Catálogo · Productos', title: 'Gestión de Productos' },
   subcategories: { kicker: '02 / Taxonomía · Subcategorías', title: 'Gestión de Subcategorías' },
+  pdf: { kicker: '04 / Catálogo · Publicación', title: 'Catálogo PDF' },
   industries: { kicker: '03 / Taxonomía · Industrias', title: 'Gestión de Industrias' },
 };
 
@@ -591,6 +593,8 @@ function closeProductDrawer(): void {
   getById('productDrawerBackdrop').classList.remove('open');
 }
 
+const showCataloguePdf = setupCataloguePdf();
+
 function switchView(view: AdminView): void {
   ui.view = view;
   queryAll<HTMLButtonElement>('.nav-item').forEach((btn) =>
@@ -600,6 +604,7 @@ function switchView(view: AdminView): void {
     panel.hidden = panel.id !== `view-${view}`;
   });
 
+  showCataloguePdf(view === 'pdf');
   const meta = VIEW_META[view];
   getById('topbarKicker').textContent = meta.kicker;
   getById('topbarTitle').textContent = meta.title;

@@ -110,6 +110,9 @@ body {
   line-height: 1.55;
 }
 
+.catalogue-pdf { margin-top: 18px; }
+.catalogue-pdf:focus-visible { outline-color: white; }
+
 .hero-quick-cats {
   display: flex;
   flex-wrap: wrap;

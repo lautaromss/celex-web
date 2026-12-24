@@ -374,6 +374,26 @@ body {
 /* VIEW PANELS */
 .view-panel[hidden] { display: none; }
 
+.pdf-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#pdfState { margin-right: auto; color: var(--blue-dark); }
+#pdfState[data-state="ready"] { color: var(--success); }
+#pdfState[data-state="failed"], #pdfNotice { color: var(--danger); overflow-wrap: anywhere; }
+.pdf-actions .btn:disabled { cursor: not-allowed; opacity: 0.6; }
+.pdf-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 18px;
+  padding: 20px;
+}
+.pdf-facts dt { font-size: 13px; color: var(--ink-muted); }
+.pdf-facts dd { margin-top: 3px; font-weight: 600; overflow-wrap: anywhere; }
+.pdf-extra { border-top: 1px solid var(--rule); }
+.pdf-extra summary { cursor: pointer; padding: 14px 20px; color: var(--blue); font-weight: 600; }
+.pdf-extra .pdf-facts { padding-top: 0; }
+@media (max-width: 520px) {
+  .pdf-actions .btn { width: 100%; white-space: normal; }
+}
+
 /* FILTER BAR */
 .filter-bar {
   background: #FFFFFF;

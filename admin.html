@@ -59,6 +59,9 @@
           <span class="nav-item-left"><span class="nav-idx">03</span>Industrias</span>
           <span class="nav-count" id="navCountIndustries">0</span>
         </button>
+        <button type="button" class="nav-item" data-view="pdf">
+          <span class="nav-item-left"><span class="nav-idx">04</span>Catálogo PDF</span>
+        </button>
       </nav>
 
       <div class="rail-footer">
@@ -214,6 +217,29 @@
               <span id="indTotalBadge">0 rubros</span>
             </div>
             <div id="industriesManageList"></div>
+          </div>
+        </section>
+
+        <section class="view-panel" id="view-pdf" aria-label="Catálogo PDF" hidden>
+          <div class="tax-add-bar">
+            <div class="pdf-actions">
+              <h2 id="pdfState" role="status">Consultando estado…</h2>
+              <button type="button" class="btn btn-outline btn-sm" id="pdfRefresh">Actualizar estado</button>
+            </div>
+            <p>El catálogo se revisa al inicio de cada hora. Si hay cambios o falta el PDF, se genera automáticamente.</p>
+            <p id="pdfNotice" role="alert" hidden></p>
+            <div class="pdf-actions">
+              <button type="button" class="btn btn-primary" id="pdfGenerate" disabled>Generar ahora</button>
+              <a href="{{cataloguePdf}}" class="btn btn-outline" id="pdfDownload" hidden>Descargar PDF publicado</a>
+            </div>
+          </div>
+          <div class="tax-panel" id="pdfDetails" hidden>
+            <div class="tax-panel-head"><h3>Datos de publicación</h3></div>
+            <dl class="pdf-facts" id="pdfFacts"></dl>
+            <details class="pdf-extra">
+              <summary>Versiones, uso e imágenes faltantes</summary>
+              <dl class="pdf-facts" id="pdfMetrics"></dl>
+            </details>
           </div>
         </section>
       </main>
