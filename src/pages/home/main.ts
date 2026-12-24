@@ -1,6 +1,7 @@
+import { industrySlugs } from '../../config/industryLinks';
 import '../../styles/home.css';
 import { initHeader } from '../../components/header';
-import { fetchFeaturedProducts } from '../../api/liveCatalogApi';
+import { fetchFeaturedProducts, homepageIndustries } from '../../api/liveCatalogApi';
 import { buildMailtoUrl, buildWhatsAppUrl } from '../../utils/contact';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 
@@ -123,7 +124,22 @@ async function initFeaturedProducts(
   }
 }
 
+async function orderSectors() {
+  const grid = document.querySelector('.sector-grid');
+  if (!grid) return;
+  const industries = await homepageIndustries();
+  const rank = (card: HTMLAnchorElement) => {
+    const slugs = industrySlugs(new URL(card.href).searchParams.get('industry') ?? '');
+    const index = industries.findIndex(i => slugs.includes(i.slug));
+    return index < 0 ? Infinity : index;
+  };
+  const cards = [...grid.querySelectorAll<HTMLAnchorElement>('.sector-card')];
+  grid.append(...cards.sort((a, b) => rank(a) - rank(b)));
+}
+
 function bootstrap(): void {
+  // Retain the static cards in their original order if the API is offline.
+  void orderSectors().catch(() => {});
   initHeader();
   initHeroSlider();
   const { selectProductInquiry } = initContactInquiryContext();

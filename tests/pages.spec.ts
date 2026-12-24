@@ -58,9 +58,9 @@ test.describe('Home page integration', () => {
 });
 
 test.describe('Catalog page integration', () => {
-  test('catalogue order respects positions, breaks ties by descending ID and survives filtering', async ({ page }) => {
+  test('catalogue order groups subcategories, then sorts by position and descending ID', async ({ page }) => {
     const { products } = createMockCatalogPayload();
-    const positions = [10, 0, 10, 20, 30, 5];
+    const positions = [10, 0, 10, 20, 30, 10];
     await mockCatalogApi(page, {
       products: products.map((product, i) => ({ ...product, sort_position: positions[i]! })),
     });
@@ -68,32 +68,32 @@ test.describe('Catalog page integration', () => {
     const names = page.locator('#productsGrid .product-name');
     const sort = page.locator('#sortSelect');
     const byId = (...ids: number[]) => ids.map(id => products[id - 1]!.name);
-    await expect(names).toHaveText(byId(2, 6, 3, 1, 4, 5));
+    await expect(names).toHaveText(byId(6, 1, 2, 3, 4, 5));
     await page.locator('[data-hero-cat-id="10"]').click();
-    await expect(names).toHaveText(byId(2, 6, 3, 1));
+    await expect(names).toHaveText(byId(6, 1, 2, 3));
     await sort.selectOption('name');
     await expect(names).toHaveText(byId(3, 1, 6, 2));
     await sort.selectOption({ label: 'Orden de catálogo' });
-    await expect(names).toHaveText(byId(2, 6, 3, 1));
+    await expect(names).toHaveText(byId(6, 1, 2, 3));
     expect(new URL(page.url()).searchParams.has('sort')).toBe(false);
   });
 
-  test('category and industry filters use positions and Spanish names for ties', async ({ page }) => {
+  test('category and industry filters use positions and PDF-compatible IDs for ties', async ({ page }) => {
     const { categories, industries } = createMockCatalogPayload();
     await mockCatalogApi(page);
     await page.route('**/api/categories?**', route => route.fulfill({
       json: categories.map(cat => ({ ...cat, sort_position: [11, 20].includes(cat.id) ? 0 : 1 })),
     }));
-    await page.route('**/api/industries', route => route.fulfill({
+    await page.route('**/api/industries?**', route => route.fulfill({
       json: industries.map(ind => ({ ...ind, sort_position: ind.id === 101 ? 0 : 1 })),
     }));
     await page.goto('/catalogo.html');
     await expect(page.locator('#heroQuickCats button')).toHaveText([/^Todos/, /^Óptica/, /^Medición/]);
     await expect(page.locator('#catTree .subcat-btn span:first-child')).toHaveText([
-      'Lupas LED', 'Telescopios', 'Termohigrómetros', 'Estaciones Meteorológicas', 'Termómetros y Termocuplas',
+      'Lupas LED', 'Telescopios', 'Termohigrómetros', 'Termómetros y Termocuplas', 'Estaciones Meteorológicas',
     ]);
     await expect(page.locator('#industryList .check-item-left span')).toHaveText([
-      'Química', 'Alimentos', 'Laboratorios', 'Óptica',
+      'Química', 'Laboratorios', 'Alimentos', 'Óptica',
     ]);
   });
 

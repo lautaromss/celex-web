@@ -1,3 +1,5 @@
+import { legacyTagOverrides } from './retiredFamilies';
+import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
 import '../../styles/catalog.css';
 import { showGallery } from './gallery';
 import { initHeader } from '../../components/header';
@@ -5,6 +7,7 @@ import { fetchLiveCatalog } from '../../api/liveCatalogApi';
 import type { CatalogSort } from '../../types/catalog';
 import type {
   ApiCategory,
+  CatalogCategoryNode,
   CatalogProduct,
   LiveCatalogSnapshot,
 } from '../../types/liveCatalog';
@@ -87,6 +90,13 @@ function selectCategory(id: number | null): void {
   state.selectedCategoryId = id;
   state.legacyCategory = null;
   state.tagIds.clear();
+  const applicable = scopedFilters(snapshot, id);
+  for (const [key, ids] of state.facets) {
+    if (!applicable.some(group => group.key === key) ||
+        !snapshot.products.some(p => matchesCategory(p) && p.tagIds.some(tag => ids.has(tag)))) {
+      state.facets.delete(key);
+    }
+  }
 }
 
 function renderHeroQuickCats(): void {
@@ -121,53 +131,38 @@ function renderHeroQuickCats(): void {
 
 function renderCatTree(): void {
   const container = getById('catTree');
-  const total = snapshot.products.length;
-
-  const rootSections = snapshot.categoryTree
-    .map((root) => {
-      const isRootActive = state.selectedCategoryId === root.id;
-      const childrenHtml =
-        root.children.length > 0
-          ? `
-            <div class="subcat-list">
-              ${root.children
-                .map(
-                  (child) => `
-                    <button type="button" class="subcat-btn ${state.selectedCategoryId === child.id ? 'active' : ''}" data-cat-id="${child.id}">
-                      <span>${escapeHtml(child.name)}</span>
-                      <span class="cnt">${child.count}</span>
-                    </button>
-                  `,
-                )
-                .join('')}
-            </div>
-          `
-          : '';
-
-      return `
-        <button type="button" class="cat-radio ${isRootActive ? 'active' : ''}" data-cat-id="${root.id}">
-          <span>${escapeHtml(root.name)}</span>
-          <span class="cnt">${root.count}</span>
-        </button>
-        ${childrenHtml}
-      `;
-    })
-    .join('');
-
+  const selected = state.selectedCategoryId;
+  function branch(nodes: CatalogCategoryNode[], depth: number): string {
+    return nodes.map(node => {
+      const active = node.id === selected;
+      const open = depth === 0 || (selected !== null && snapshot.categoryDescendants.get(node.id)?.has(selected));
+      const family = depth > 0 && node.children.length > 0;
+      const button = `<button type="button" class="${depth ? 'subcat-btn' : 'cat-radio'}${active ? ' active' : ''}${family ? ' family-btn' : ''}"
+        data-cat-id="${node.id}" ${family ? 'aria-expanded="' + !!open + '"' : ''}
+        ${active ? 'aria-current="true"' : ''}>
+          <span>${escapeHtml(node.name)}</span><span class="cnt">${node.count}</span>
+        </button>`;
+      if (!open || !node.children.length) return button;
+      return button + `<div class="subcat-list">
+        ${family ? `<button type="button" class="subcat-btn view-all" data-cat-id="${node.id}">Ver todos</button>` : ''}
+        ${branch(node.children, depth + 1)}
+      </div>`;
+    }).join('');
+  }
   container.innerHTML = `
-    <button type="button" class="cat-radio ${state.selectedCategoryId === null ? 'active' : ''}" data-cat-id="all">
-      <span>Todos los instrumentos</span>
-      <span class="cnt">${total}</span>
+    <button type="button" class="cat-radio ${selected === null && !state.legacyCategory ? 'active' : ''}" data-cat-id="all">
+      <span>Todos los instrumentos</span><span class="cnt">${snapshot.products.length}</span>
     </button>
-    ${rootSections}
-  `;
+    ${branch(snapshot.categoryTree, 0)}`;
 
-  queryAll<HTMLButtonElement>('[data-cat-id]', container).forEach((btn) => {
+  queryAll<HTMLButtonElement>('[data-cat-id]', container).forEach(btn => {
     btn.addEventListener('click', () => {
       const val = btn.dataset.catId;
       selectCategory(val === 'all' || !val ? null : Number(val));
       refreshAll();
-      if (isSubcategorySelected()) {
+      if (btn.classList.contains('family-btn')) {
+        container.querySelector<HTMLButtonElement>(`[data-cat-id="${val}"]`)?.focus({ preventScroll: true });
+      } else if (isSubcategorySelected()) {
         closeFilterMobile();
         focusResults('resultsCount');
       }
@@ -233,101 +228,91 @@ function renderTags(): void {
   });
 }
 
-function renderChecklists(): void {
-  const brandBlock = getById('brandFilterBlock');
-  const brandList = getById('brandList');
-
-  if (snapshot.brands.length === 0) {
-    brandBlock.hidden = true;
-    brandList.innerHTML = '';
-  } else {
-    brandBlock.hidden = false;
-    brandList.innerHTML = snapshot.brands
-      .map((brand) => {
-        const count = snapshot.products.filter((p) => p.brandId === brand.id).length;
-        return `
-          <label class="check-item">
-            <span class="check-item-left">
-              <input type="checkbox" autocomplete="off" value="${brand.id}" ${state.brandIds.has(brand.id) ? 'checked' : ''} />
-              <span>${escapeHtml(brand.name)}</span>
-            </span>
-            <span class="cnt">${count}</span>
-          </label>
-        `;
-      })
-      .join('');
-
-    queryAll<HTMLInputElement>('input', brandList).forEach((input) => {
-      input.addEventListener('change', () => {
-        const id = Number(input.value);
-        if (input.checked) state.brandIds.add(id);
-        else state.brandIds.delete(id);
-        renderProducts();
-      });
-    });
-  }
-
-  const industryBlock = getById('industryFilterBlock');
-  const industryList = getById('industryList');
-
-  if (snapshot.industries.length === 0) {
-    industryBlock.hidden = true;
-    industryList.innerHTML = '';
-  } else {
-    industryBlock.hidden = false;
-    industryList.innerHTML = snapshot.industries
-      .map((industry) => {
-        const count = snapshot.products.filter((p) =>
-          p.industryIds.includes(industry.id),
-        ).length;
-        return `
-          <label class="check-item">
-            <span class="check-item-left">
-              <input type="checkbox" autocomplete="off" value="${industry.id}" ${state.industryIds.has(industry.id) ? 'checked' : ''} />
-              <span>${escapeHtml(industry.name)}</span>
-            </span>
-            <span class="cnt">${count}</span>
-          </label>
-        `;
-      })
-      .join('');
-
-    queryAll<HTMLInputElement>('input', industryList).forEach((input) => {
-      input.addEventListener('change', () => {
-        const id = Number(input.value);
-        if (input.checked) state.industryIds.add(id);
-        else state.industryIds.delete(id);
-        renderProducts();
-      });
-    });
-  }
-}
-
-function getFilteredProducts(): CatalogProduct[] {
+function filteredExcept(skip?: string): CatalogProduct[] {
   const query = normalizeKey(state.q);
-
-  const list = snapshot.products.filter((product) => {
-    if (!matchesCategory(product)) return false;
-    if (state.tagIds.size && !product.tagIds.some((id) => state.tagIds.has(id))) {
-      return false;
-    }
-    if (
-      state.brandIds.size > 0 &&
-      (product.brandId === null || !state.brandIds.has(product.brandId))
-    ) {
-      return false;
-    }
-    if (
-      state.industryIds.size > 0 &&
-      !product.industryIds.some((id) => state.industryIds.has(id))
-    ) {
-      return false;
-    }
-    if (query && !product.searchText.includes(query)) {
-      return false;
+  const nested = hasFamilies(snapshot.categories);
+  const oldTags = snapshot.tags.filter(t => state.tagIds.has(t.id));
+  return snapshot.products.filter(p => {
+    if (!matchesCategory(p) || (query && !p.searchText.includes(query))) return false;
+    if (state.tagIds.size && !oldTags.some(t => {
+      const archived = nested && Object.hasOwn(legacyTagOverrides, t.slug) ? legacyTagOverrides[t.slug] : undefined;
+      if (p.legacyId && archived?.exclude.includes(p.legacyId)) return false;
+      return p.tagIds.includes(t.id) || archived?.include.includes(p.legacyId ?? -1);
+    })) return false;
+    if (skip !== 'brand' && state.brandIds.size && (p.brandId === null || !state.brandIds.has(p.brandId))) return false;
+    if (skip !== 'industry' && state.industryIds.size && !p.industryIds.some(id => state.industryIds.has(id))) return false;
+    for (const [key, ids] of state.facets) {
+      if (key !== skip && ids.size && !p.tagIds.some(id => ids.has(id))) return false;
     }
     return true;
   });
+}
+
+function renderFacets(): void {
+  const block = getById('tagFilterBlock');
+  const list = getById('tagList');
+  const groups = scopedFilters(snapshot, state.selectedCategoryId);
+  getById('tagHeading').hidden = true;
+  list.removeAttribute('role');
+  list.removeAttribute('aria-labelledby');
+  list.innerHTML = groups.map(group => {
+    const pool = filteredExcept(group.key);
+    const buttons = group.options.map(option => {
+      const count = pool.filter(p => p.tagIds.includes(option.id)).length;
+      const active = state.facets.get(group.key)?.has(option.id) ?? false;
+      if (!active && (!count || count === pool.length)) return '';
+      return `<button type="button" class="tag-pill" aria-pressed="${active}" data-facet="${group.key}" data-option="${option.id}">
+        ${escapeHtml(option.label)} <span>${count}</span></button>`;
+    }).join('');
+    return buttons ? `<div role="group" aria-label="${escapeHtml(group.label)}" class="facet-group">
+      <h2 class="filter-label">${escapeHtml(group.label)}</h2><div class="tag-list">${buttons}</div>
+    </div>` : '';
+  }).join('');
+  block.hidden = !list.childElementCount;
+  queryAll<HTMLButtonElement>('[data-facet]', list).forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.facet!;
+      const id = Number(btn.dataset.option);
+      const ids = state.facets.get(key) ?? new Set<number>();
+      if (!ids.delete(id)) ids.add(id);
+      if (ids.size) state.facets.set(key, ids);
+      else state.facets.delete(key);
+      renderProducts();
+      list.querySelector<HTMLButtonElement>(`[data-option="${id}"]`)?.focus({ preventScroll: true });
+    });
+  });
+}
+
+function renderChecklists(): void {
+  function checklist(key: 'brand' | 'industry', items: { id: number; name: string }[], ids: Set<number>) {
+    const list = getById(key + 'List');
+    const v1 = hasFamilies(snapshot.categories);
+    const pool = v1 ? filteredExcept(key) : snapshot.products;
+    list.innerHTML = items.map(item => {
+      const count = pool.filter(p => key === 'brand' ? p.brandId === item.id : p.industryIds.includes(item.id)).length;
+      const checked = ids.has(item.id);
+      if (v1 && !checked && (!count || count === pool.length)) return '';
+      return `<label class="check-item"><span class="check-item-left">
+        <input type="checkbox" autocomplete="off" value="${item.id}" ${checked ? 'checked' : ''} />
+        <span>${escapeHtml(item.name)}</span></span><span class="cnt">${count}</span></label>`;
+    }).join('');
+    getById(key + 'FilterBlock').hidden = !list.childElementCount;
+    queryAll<HTMLInputElement>('input', list).forEach(input => {
+      input.addEventListener('change', () => {
+        const id = Number(input.value);
+        if (input.checked) ids.add(id);
+        else ids.delete(id);
+        renderProducts();
+        list.querySelector<HTMLInputElement>(`[value="${id}"]`)?.focus({ preventScroll: true });
+      });
+    });
+  }
+  checklist('brand', snapshot.brands, state.brandIds);
+  checklist('industry', snapshot.industries, state.industryIds);
+}
+
+function getFilteredProducts(): CatalogProduct[] {
+  const list = filteredExcept();
 
   if (state.sort === 'brand') {
     list.sort((a, b) => {
@@ -381,8 +366,14 @@ function renderChips(): void {
   }
   // Standalone tag links still need removable chips when the pill group is hidden.
   for (const tag of snapshot.tags) {
-    if (!isSubcategorySelected() && state.tagIds.has(tag.id)) {
+    if ((hasFamilies(snapshot.categories) || !isSubcategorySelected()) && state.tagIds.has(tag.id)) {
       chips.push({ label: tag.name, clear: () => state.tagIds.delete(tag.id) });
+    }
+  }
+  for (const group of scopedFilters(snapshot, state.selectedCategoryId)) {
+    const ids = state.facets.get(group.key);
+    for (const option of group.options) {
+      if (ids?.has(option.id)) chips.push({ label: option.label, clear: () => ids.delete(option.id) });
     }
   }
   for (const brandId of state.brandIds) {
@@ -623,6 +614,8 @@ function syncUrl(page: number, mode: HistoryMode): void {
 
 // UI changes start at page one unless a page button or a history entry requests another page.
 function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
+  renderChecklists();
+  if (hasFamilies(snapshot.categories)) renderFacets();
   const list = getFilteredProducts();
   const pages = Math.ceil(list.length / PRODUCTS_PER_PAGE);
   const page = Math.max(1, Math.min(requestedPage, pages));
@@ -692,8 +685,7 @@ function refreshAll(page = 1, mode: HistoryMode = 'push'): void {
   getById<HTMLSelectElement>('sortSelect').value = state.sort;
   renderHeroQuickCats();
   renderCatTree();
-  renderChecklists();
-  renderTags();
+  if (!hasFamilies(snapshot.categories)) renderTags();
   renderProducts(page, mode);
 }
 

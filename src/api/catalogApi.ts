@@ -1,5 +1,7 @@
+import { byPosition, catalogOrder } from '../config/catalogOrder';
+import { categoryPath, hasFamilies } from '../config/catalogFilters';
 import type { CatalogData, CategoryId, Product, ProductInput, Subcategory } from '../types/catalog';
-import type { ApiBrand, ApiCategory, ApiIndustry, ApiProduct } from '../types/liveCatalog';
+import type { ApiBrand, ApiCategory, ApiIndustry, ApiProduct, ApiTag } from '../types/liveCatalog';
 import { apiClient as api } from './client';
 import { resolveImageUrl } from './liveCatalogApi';
 
@@ -29,12 +31,16 @@ function primary(p: ApiProduct) {
 }
 
 async function getCatalog(): Promise<CatalogData> {
-  const [items, categories, brands, industries] = await Promise.all([
+  const [items, rawCategories, brands, industries, tags] = await Promise.all([
     api.get<ApiProduct[]>('/products'),
     all<ApiCategory>('/categories'),
     all<ApiBrand>('/brands'),
     all<ApiIndustry>('/industries'),
+    all<ApiTag>('/tags'),
   ]);
+  const order = catalogOrder(rawCategories);
+  const categories = order.ordered;
+  industries.sort(byPosition);
   function root(key: string) {
     const row = categories.find((c) => c.parent_id === null && c.slug === key);
     if (!row) throw new Error('Falta una categoría principal del catálogo.');
@@ -45,19 +51,20 @@ async function getCatalog(): Promise<CatalogData> {
     optica: root('instrumentos-opticos'),
   };
   const subcategories: Subcategory[] = [];
-  for (const category of Object.keys(roots) as CategoryId[]) {
-    for (const c of categories.filter((c) => c.parent_id === roots[category])) {
-      subcategories.push({ id: String(c.id), name: c.name, category });
-    }
+  const families: Subcategory[] = [];
+  const nested = hasFamilies(categories);
+  for (const c of categories) {
+    if (c.parent_id === null) continue;
+    const path = categoryPath(categories, c.id);
+    const category = (Object.keys(roots) as CategoryId[]).find(key => roots[key] === path[0]?.id);
+    if (!category) continue;
+    const target = nested && path.length === 2 ? families : subcategories;
+    target.push({ id: String(c.id), name: c.name, category, parentId: c.parent_id });
   }
-  const products = items.map((source): Product => {
-    const children = subcategories.filter((c) => source.category_ids.includes(Number(c.id)));
-    const category =
-      children[0]?.category ??
-      (Object.keys(roots) as CategoryId[]).find((key) =>
-        source.category_ids.includes(roots[key]),
-      ) ??
-      null;
+  const products = items.sort(order.compare).map((source): Product => {
+    const children = [...subcategories, ...families].filter(c => source.category_ids.includes(Number(c.id)));
+    const category = children[0]?.category ??
+      (Object.keys(roots) as CategoryId[]).find(key => source.category_ids.includes(roots[key])) ?? null;
     const specs = source.characteristics ?? '';
     return {
       source,
@@ -67,7 +74,7 @@ async function getCatalog(): Promise<CatalogData> {
       brand: String(source.brand_id ?? ''),
       category,
       subcategories: children.map((c) => c.id),
-      industries: source.industry_ids.map(String),
+      industries: industries.filter(i => source.industry_ids.includes(i.id)).map(i => String(i.id)),
       image: resolveImageUrl(primary(source)?.url) ?? '',
       description: source.description ?? '',
       characteristics: typeof specs === 'string' ? specs : JSON.stringify(specs, null, 2),
@@ -77,6 +84,7 @@ async function getCatalog(): Promise<CatalogData> {
   });
   return {
     products,
+    categories, tags, families,
     roots,
     brands,
     subcategories,
@@ -104,20 +112,25 @@ function productBody(input: ProductInput, previous?: Product) {
   if (!previous || !sameIds(previous.industries, input.industries)) {
     body.industry_ids = input.industries.map(Number);
   }
+  if (input.tagIds && !sameIds((previous?.source.tag_ids ?? []).map(String), input.tagIds.map(String))) {
+    body.tag_ids = input.tagIds;
+  }
   if (input.images !== undefined) body.images = input.images;
   return body;
 }
 
 export const catalogApi = {
   getCatalog,
+  reorder: (kind: 'categories' | 'industries' | 'products', parent: number | null, before: number[], after: number[]) =>
+    api.patch('/admin/order', { kind, parent, before, after }),
   createProduct: (input: ProductInput) => api.post('/products', productBody(input)),
   async updateProduct(previous: Product, input: ProductInput) {
     const body = productBody(input, previous);
     if (Object.keys(body).length) await api.patch('/products/' + previous.id, body);
   },
   deleteProduct: (id: number) => api.delete('/products/' + id),
-  createSubcategory: (name: string, parent_id: number) =>
-    api.post('/categories', { name, slug: slug(name), parent_id }),
+  createSubcategory: (name: string, parent_id: number, prefix = '') =>
+    api.post('/categories', { name, slug: slug(prefix + name), parent_id }),
   updateSubcategory: (id: string, name: string, parent_id: number) =>
     api.patch('/categories/' + id, { name, parent_id }),
   deleteSubcategory: (id: string) => api.delete('/categories/' + id),

@@ -1,3 +1,6 @@
+import { bindOrder, orderTools } from './ordering';
+import { productTaxonomy } from './productTaxonomy';
+import { categoryPath, hasFamilies } from '../../config/catalogFilters';
 import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
@@ -13,7 +16,7 @@ type AdminView = 'products' | 'subcategories' | 'industries' | 'pdf';
 interface AdminFilters {
   q: string;
   status: string;
-  cat: '' | CategoryId;
+  cat: string;
   brand: string;
   ind: string;
 }
@@ -37,6 +40,12 @@ const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
 };
 
 let db: CatalogData;
+let taxonomy: ReturnType<typeof productTaxonomy> | undefined;
+
+function categoryName(id: string) {
+  return categoryPath(db.categories, Number(id)).slice(1).map(c => c.name).join(' › ');
+}
+
 let previews: Map<number, { description: string; specs: string }>;
 
 function label(items: { id: number | string; name: string }[], id: string) {
@@ -100,6 +109,16 @@ async function reloadCatalog(): Promise<void> {
 }
 
 function syncFilterDropdowns(): void {
+  const category = getById<HTMLSelectElement>('fCategory');
+  category.innerHTML = '<option value="">Todas las categorías</option>' +
+    db.categories.map(c => {
+      const path = categoryPath(db.categories, c.id);
+      const label = path.length > 2 ? path.slice(1).map(item => item.name).join(' › ') : c.name;
+      return `<option value="${c.id}">${'  '.repeat(path.length - 1)}${escapeHtml(label)}</option>`;
+    }).join('') + '<option value="none">Sin categoría</option>';
+  category.value = ui.filters.cat;
+  if (category.selectedIndex === -1) category.value = '';
+  ui.filters.cat = category.value;
   const fBrand = getById<HTMLSelectElement>('fBrand');
   const prevBrand = fBrand.value;
   fBrand.innerHTML =
@@ -146,15 +165,19 @@ function renderSummary(): void {
 
 function getFilteredProducts(): Product[] {
   const query = ui.filters.q.trim().toLowerCase();
+  const branch = new Set(db.categories
+    .filter(c => categoryPath(db.categories, c.id).some(a => a.id === Number(ui.filters.cat)))
+    .map(c => c.id));
   return db.products.filter((product) => {
     if (ui.filters.status && ui.filters.status !== (product.published ? 'published' : 'draft'))
       return false;
-    if (ui.filters.cat && product.category !== ui.filters.cat) return false;
+    if (ui.filters.cat === 'none' ? product.source.category_ids.length > 0 :
+        ui.filters.cat && !product.source.category_ids.some(id => branch.has(id))) return false;
     if (ui.filters.brand && product.brand !== ui.filters.brand) return false;
     if (ui.filters.ind && !product.industries.includes(ui.filters.ind)) return false;
     if (query) {
       const hay =
-        `${product.sku} ${product.name} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => label(db.subcategories, id)).join(' ')}`.toLowerCase();
+        `${product.sku} ${product.name} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
@@ -163,14 +186,29 @@ function getFilteredProducts(): Product[] {
 
 function renderProducts(): void {
   const list = getFilteredProducts();
+  const { cat, q, brand, ind, status } = ui.filters;
+  const leaf = db.subcategories.find(s => s.id === cat);
+  const filtered = Boolean(q.trim() || brand || ind || status);
+  const complete = leaf && !filtered && list.every(p => p.source.category_ids.length === 1);
+  const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, list.length) : '';
+  const group = db.categories.find(c => c.id === Number(cat));
+  const path = group ? categoryPath(db.categories, group.id).map(c => c.name).join(' › ') + ' · ' : '';
+  getById('orderHint').textContent = path + `${list.length} ${list.length === 1 ? 'producto' : 'productos'} · ` + (
+    !leaf ? 'Elegí una subcategoría para ordenar sus productos.' :
+    filtered ? 'Quitá los demás filtros para ordenar la subcategoría completa.' :
+    !complete ? 'Revisá los productos con más de una categoría antes de ordenar.' :
+    list.length < 2 ? 'Se necesitan dos productos para cambiar el orden.' :
+    'Arrastrá los productos o usá las flechas. Cada cambio se guarda automáticamente.'
+  );
   getById('emptyProducts').hidden = list.length > 0;
 
   getById('productsTableBody').innerHTML = list
     .map(
-      (p) => `
-      <tr>
+      (p, i) => `
+      <tr data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
         <td>
           <div class="prod-cell-main">
+            ${tools(p, i)}
             <div class="prod-thumb">
               ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : `<span style="font-size:10px;color:var(--ink-light);">N/A</span>`}
             </div>
@@ -186,7 +224,7 @@ function renderProducts(): void {
         <td>
           <span class="cat-badge ${p.category}">${categoryLabel(p)}</span>
           <div class="tag-list">
-            ${p.subcategories.map((s) => `<span class="mini-tag">${escapeHtml(label(db.subcategories, s))}</span>`).join('') || '<span class="mini-tag">Sin subcategoría</span>'}
+            ${p.subcategories.map((s) => `<span class="mini-tag">${escapeHtml(categoryName(s))}</span>`).join('') || '<span class="mini-tag">Sin subcategoría</span>'}
           </div>
         </td>
         <td>
@@ -212,8 +250,8 @@ function renderProducts(): void {
   getById('mobileProductsList').innerHTML = list.length
     ? list
         .map(
-          (p) => `
-        <article class="m-prod-card">
+          (p, i) => `
+        <article class="m-prod-card" data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
           <div class="m-prod-top">
             <div class="prod-thumb">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : ''}</div>
             <div style="min-width:0;flex:1;">
@@ -223,8 +261,9 @@ function renderProducts(): void {
             </div>
           </div>
           <div class="prod-desc-short">${escapeHtml(previews.get(p.id)?.description)}</div>
-          <div class="tag-list">${p.subcategories.map((s) => `<span class="mini-tag">${escapeHtml(label(db.subcategories, s))}</span>`).join('')}</div>
+          <div class="tag-list">${p.subcategories.map((s) => `<span class="mini-tag">${escapeHtml(categoryName(s))}</span>`).join('')}</div>
           <div class="m-prod-actions">
+            ${tools(p, i)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
@@ -234,6 +273,10 @@ function renderProducts(): void {
         .join('')
     : `<div class="empty-banner" style="background:#fff;border:1px solid var(--rule);"><h3>Sin productos</h3><p>Limpiá los filtros o creá uno nuevo.</p></div>`;
 
+  if (complete) {
+    bindOrder(getById('productsTableBody'), 'products', reloadCatalog, showToast);
+    bindOrder(getById('mobileProductsList'), 'products', reloadCatalog, showToast);
+  }
   queryAll<HTMLButtonElement>('[data-edit-prod]').forEach((btn) =>
     btn.addEventListener('click', () => openProductDrawer(Number(btn.dataset.editProd))),
   );
@@ -258,13 +301,34 @@ async function deleteProduct(id: number): Promise<void> {
   }
 }
 
+function parentChoices(selected?: number, family?: boolean) {
+  const roots = db.categories.filter(c => Object.values(db.roots).includes(c.id));
+  return roots.map(root => {
+    const options = [];
+    if (family !== false || !hasFamilies(db.categories)) {
+      options.push(`<option value="${root.id}" ${selected === root.id ? 'selected' : ''}>${hasFamilies(db.categories) ? '+ Familia en ' : ''}${escapeHtml(root.name)}</option>`);
+    }
+    if (!family) {
+      for (const item of db.families.filter(f => f.parentId === root.id)) {
+        options.push(`<option value="${item.id}" ${selected === Number(item.id) ? 'selected' : ''}>${escapeHtml(item.name)}</option>`);
+      }
+    }
+    return `<optgroup label="${escapeHtml(root.name)}">${options.join('')}</optgroup>`;
+  }).join('');
+}
+
 function renderSubcategories(): void {
+  const addParent = getById<HTMLSelectElement>('newSubcatCat');
+  addParent.innerHTML = parentChoices(Number(addParent.value) || Number(db.families[0]?.id));
   const med = db.subcategories.filter((s) => s.category === 'medicion');
   const opt = db.subcategories.filter((s) => s.category === 'optica');
   getById('subCountMedicion').textContent = `${med.length} subcategorías`;
   getById('subCountOptica').textContent = `${opt.length} subcategorías`;
 
-  const renderList = (items: Subcategory[], containerId: string): void => {
+  const renderList = (leaves: Subcategory[], category: CategoryId, containerId: string): void => {
+    const items = hasFamilies(db.categories)
+      ? db.families.filter(f => f.category === category).flatMap(f => [f, ...leaves.filter(l => l.parentId === Number(f.id))])
+      : leaves;
     const container = getById(containerId);
     if (items.length === 0) {
       container.innerHTML = `<div class="tax-row" style="color:var(--ink-light);">Sin subcategorías en esta categoría.</div>`;
@@ -272,19 +336,21 @@ function renderSubcategories(): void {
     }
 
     container.innerHTML = items
-      .map((sc, idx) => {
-        const count = db.products.filter(
-          (p) => p.category === sc.category && p.subcategories.includes(sc.id),
-        ).length;
+      .map((sc) => {
+        const family = db.families.includes(sc);
+        const peers = items.filter(item => item.parentId === sc.parentId);
+        const index = peers.indexOf(sc);
+        const children = leaves.filter(l => l.parentId === Number(sc.id));
+        const linked = new Set([sc.id, ...children.map(l => l.id)]);
+        const count = db.products.filter(p => p.subcategories.some(id => linked.has(id))).length;
 
         if (ui.editingSubcatId === sc.id) {
           return `
             <div class="tax-row">
               <div class="inline-edit-wrap">
-                <input type="text" class="field-input" id="editSubName" value="${escapeHtml(sc.name)}" />
-                <select class="field-select" id="editSubCat">
-                  <option value="medicion" ${sc.category === 'medicion' ? 'selected' : ''}>Medición</option>
-                  <option value="optica" ${sc.category === 'optica' ? 'selected' : ''}>Óptica</option>
+                <input type="text" class="field-input" id="editSubName" aria-label="Nombre" value="${escapeHtml(sc.name)}" />
+                <select class="field-select" id="editSubCat" aria-label="Categoría padre">
+                  ${parentChoices(sc.parentId, family)}
                 </select>
               </div>
               <div class="row-actions">
@@ -296,24 +362,26 @@ function renderSubcategories(): void {
         }
 
         return `
-          <div class="tax-row">
+          <div class="tax-row ${family ? 'tax-family' : ''}" data-order-id="${sc.id}" data-order-parent="${sc.parentId}">
+            ${ui.editingSubcatId ? '' : orderTools(sc.name, index, peers.length)}
             <div class="tax-row-info">
-              <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
+              <span class="tax-idx">${family ? '▾' : String(index + 1).padStart(2, '0')}</span>
               <span class="tax-name">${escapeHtml(sc.name)}</span>
               <span class="tax-usage">${count} ${count === 1 ? 'prod.' : 'prods.'}</span>
             </div>
             <div class="row-actions">
               <button type="button" class="btn btn-outline btn-sm" data-edit-sub="${escapeHtml(sc.id)}">Editar</button>
-              <button type="button" class="btn btn-danger-outline btn-sm" data-del-sub="${escapeHtml(sc.id)}">Eliminar</button>
+              <button type="button" class="btn btn-danger-outline btn-sm" data-del-sub="${escapeHtml(sc.id)}" ${children.length || count ? 'disabled title="Contiene productos o subcategorías"' : ''}>Eliminar</button>
             </div>
           </div>
         `;
       })
       .join('');
+    bindOrder(container, 'categories', reloadCatalog, showToast);
   };
 
-  renderList(med, 'subcatListMedicion');
-  renderList(opt, 'subcatListOptica');
+  renderList(med, 'medicion', 'subcatListMedicion');
+  renderList(opt, 'optica', 'subcatListOptica');
 
   queryAll<HTMLButtonElement>('[data-edit-sub]').forEach((btn) =>
     btn.addEventListener('click', () => {
@@ -332,11 +400,11 @@ function renderSubcategories(): void {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.saveSub;
       const newName = getById<HTMLInputElement>('editSubName').value.trim();
-      const newCat = getById<HTMLSelectElement>('editSubCat').value as CategoryId;
+      const newCat = Number(getById<HTMLSelectElement>('editSubCat').value);
       if (!id || !newName) return;
 
       try {
-        await catalogApi.updateSubcategory(id, newName, db.roots[newCat]);
+        await catalogApi.updateSubcategory(id, newName, newCat);
         ui.editingSubcatId = null;
         await reloadCatalog();
         showToast(
@@ -355,7 +423,7 @@ function renderSubcategories(): void {
   queryAll<HTMLButtonElement>('[data-del-sub]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.delSub;
-      const sc = db.subcategories.find((item) => item.id === id);
+      const sc = [...db.families, ...db.subcategories].find((item) => item.id === id);
       if (!sc) return;
       if (
         !window.confirm(
@@ -400,7 +468,8 @@ function renderIndustries(): void {
       }
 
       return `
-        <div class="tax-row">
+        <div class="tax-row" data-order-id="${ind.id}">
+          ${ui.editingIndustryId ? '' : orderTools(ind.name, idx, db.industries.length)}
           <div class="tax-row-info">
             <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
             <span class="tax-name">${escapeHtml(ind.name)}</span>
@@ -415,6 +484,7 @@ function renderIndustries(): void {
     })
     .join('');
 
+  bindOrder(getById('industriesManageList'), 'industries', reloadCatalog, showToast);
   queryAll<HTMLButtonElement>('[data-edit-ind]').forEach((btn) =>
     btn.addEventListener('click', () => {
       ui.editingIndustryId = btn.dataset.editInd ?? null;
@@ -581,10 +651,14 @@ function openProductDrawer(productId: number | null = null): void {
 
   productGallery.reset(existing?.source.images ?? []);
   syncCategoryRadioUI();
-  renderDrawerSubcategories();
+  taxonomy = hasFamilies(db.categories) ? productTaxonomy(db, existing) : undefined;
+  getById('subcatLabel').hidden = !!taxonomy;
+  getById('pSubcatsGrid').className = taxonomy ? 'taxonomy-picker' : 'multi-grid';
+  if (taxonomy) taxonomy.render(ui.draftCategory);
+  else renderDrawerSubcategories();
   renderDrawerIndustries();
   getById('productDrawerBackdrop').classList.add('open');
-  window.setTimeout(() => pName.focus(), 50);
+  pName.focus();
 }
 
 function closeProductDrawer(): void {
@@ -608,6 +682,7 @@ function switchView(view: AdminView): void {
   const meta = VIEW_META[view];
   getById('topbarKicker').textContent = meta.kicker;
   getById('topbarTitle').textContent = meta.title;
+  window.scrollTo(0, 0);
   getById('adminRail').classList.remove('open');
   getById('openRailBtn').setAttribute('aria-expanded', 'false');
 }
@@ -661,7 +736,8 @@ function wireEvents(): void {
       radio.addEventListener('change', () => {
         ui.draftCategory = radio.value as CategoryId;
         syncCategoryRadioUI();
-        renderDrawerSubcategories();
+        if (taxonomy) taxonomy.changeDivision(ui.draftCategory);
+        else renderDrawerSubcategories();
       });
     },
   );
@@ -675,7 +751,7 @@ function wireEvents(): void {
     const description = getById<HTMLTextAreaElement>('pDescription').value;
     const characteristics = getById<HTMLTextAreaElement>('pCharacteristics').value;
     const category = ui.draftCategory;
-    const subcategories = Array.from(ui.draftSubcats);
+    const published = getById<HTMLInputElement>('pPublished').checked;
     const industries = Array.from(ui.draftIndustries);
 
     if (!name) {
@@ -687,7 +763,8 @@ function wireEvents(): void {
       getById('formError').textContent = 'El producto ya no está disponible.';
       return;
     }
-    if (subcategories.length === 0 && (!existing || existing.subcategories.length > 0)) {
+    const selection = taxonomy ? taxonomy.value(published) : { subcategories: Array.from(ui.draftSubcats) };
+    if (!selection || (!taxonomy && selection.subcategories.length === 0 && (!existing || existing.subcategories.length > 0))) {
       getById('formError').textContent = 'Seleccioná al menos una subcategoría.';
       return;
     }
@@ -698,10 +775,10 @@ function wireEvents(): void {
       brand,
       description,
       characteristics,
-      published: getById<HTMLInputElement>('pPublished').checked,
+      published,
       featured: getById<HTMLInputElement>('pFeatured').checked,
       category,
-      subcategories,
+      ...selection,
       industries,
     };
 
@@ -744,11 +821,13 @@ function wireEvents(): void {
     const nameInput = getById<HTMLInputElement>('newSubcatName');
     const catSelect = getById<HTMLSelectElement>('newSubcatCat');
     const name = nameInput.value.trim();
-    const category = catSelect.value as CategoryId;
+    const parent = Number(catSelect.value);
     if (!name) return;
 
     try {
-      await catalogApi.createSubcategory(name, db.roots[category]);
+      const prefix = !hasFamilies(db.categories) ? '' :
+        db.families.some(f => Number(f.id) === parent) ? 'tipo-' + parent + '-' : 'familia-';
+      await catalogApi.createSubcategory(name, parent, prefix);
       nameInput.value = '';
       await reloadCatalog();
       showToast(
@@ -796,7 +875,7 @@ function wireEvents(): void {
     renderProducts();
   });
   fCategory.addEventListener('change', () => {
-    ui.filters.cat = fCategory.value as '' | CategoryId;
+    ui.filters.cat = fCategory.value;
     renderProducts();
   });
   fBrand.addEventListener('change', () => {

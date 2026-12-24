@@ -1,3 +1,7 @@
+import { industrySlugs, normalizeKey } from '../../config/industryLinks';
+export { normalizeKey } from '../../config/industryLinks';
+import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
+import { retiredFamilies } from './retiredFamilies';
 import type { CatalogSort } from '../../types/catalog';
 import type { CatalogProduct, LiveCatalogSnapshot } from '../../types/liveCatalog';
 import { legacyCategories, type LegacyCategory } from './legacyCategories';
@@ -6,24 +10,12 @@ export interface CatalogUIState {
   selectedCategoryId: number | null;
   legacyCategory: LegacyCategory | null;
   tagIds: Set<number>;
+  facets: Map<string, Set<number>>;
   brandIds: Set<number>;
   industryIds: Set<number>;
   q: string;
   sort: CatalogSort;
 }
-
-const INDUSTRY_PARAM_ALIASES: Record<string, string[]> = {
-  'laboratorio y quimica': ['laboratorios', 'quimica'],
-  'petroleo, gas y mineria': ['oil-gas', 'minera'],
-  'alimentos y refrigeracion': ['alimentos', 'refrigeracion'],
-  agroindustria: ['agricultura'],
-  'farmaceutica y veterinaria': ['farmaceutica', 'veterinaria'],
-  'transporte y logistica': ['transporte'],
-  opticas: ['optica'],
-  'ferreteria industrial': ['ferreteria-industrial'],
-  librerias: ['libreria'],
-  'regalos empresariales': ['regalos-empresariales'],
-};
 
 const CATEGORY_PARAM_ALIASES: Record<string, string> = {
   medicion: 'instrumentos-de-medicion',
@@ -43,6 +35,7 @@ export function defaultFilters(): CatalogUIState {
     selectedCategoryId: null,
     legacyCategory: null,
     tagIds: new Set(),
+    facets: new Map(),
     brandIds: new Set(),
     industryIds: new Set(),
     q: '',
@@ -50,13 +43,7 @@ export function defaultFilters(): CatalogUIState {
   };
 }
 
-export function normalizeKey(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
+
 
 interface Lookup {
   id: number;
@@ -105,29 +92,41 @@ export function readCatalogUrl(params: URLSearchParams, snapshot: LiveCatalogSna
     const slug = Object.hasOwn(CATEGORY_PARAM_ALIASES, category)
       ? CATEGORY_PARAM_ALIASES[category] ?? category
       : category;
-    const current = resolve(snapshot.categories, slug);
+    const exact = (c: Lookup) => c.slug === slug || String(c.id) === slug;
+    const v1 = hasFamilies(snapshot.categories);
+    const archived = v1 ? [...legacyCategories, ...retiredFamilies] : legacyCategories;
+    // "termometros" is a historical subset even though a new family has that name.
+    const current = snapshot.categories.find(exact) ??
+      (archived.some(exact) ? undefined : resolve(snapshot.categories, slug));
     if (current) {
       filters.selectedCategoryId = current.id;
     } else {
-      const legacy = resolve(legacyCategories, category);
-      if (legacy?.family) {
-        filters.selectedCategoryId = snapshot.categories.find((c) => c.slug === legacy.family)?.id ?? null;
+      const legacy = archived.find(exact) ?? resolve(archived, category);
+      const family = snapshot.categories.find(c => c.slug === legacy?.family);
+      const retired = v1 && retiredFamilies.find(c => c.slug === legacy?.family);
+      if (legacy?.legacyIds) {
+        filters.legacyCategory = legacy;
+        if (!v1) filters.selectedCategoryId = family?.id ?? null;
+      } else if (retired) {
+        filters.legacyCategory = retired;
+      } else if (family) {
+        filters.selectedCategoryId = family.id;
       }
-      if (legacy?.legacyIds) filters.legacyCategory = legacy;
       if (legacy?.tag) tags.push(legacy.tag);
     }
   }
-
+  const values = params.getAll('f');
+  for (const group of scopedFilters(snapshot, filters.selectedCategoryId)) {
+    const ids = group.options.filter(o => values.includes(group.key + '.' + o.slug)).map(o => o.id);
+    if (ids.length) filters.facets.set(group.key, new Set(ids));
+  }
   filters.tagIds = selectedIds(snapshot.tags, tags);
   const brands = params.getAll('brand').flatMap((value) => {
     const key = normalizeKey(value);
     return Object.hasOwn(BRAND_PARAM_ALIASES, key) ? BRAND_PARAM_ALIASES[key] ?? [] : [key];
   });
   filters.brandIds = selectedIds(snapshot.brands, brands);
-  const industries = params.getAll('industry').flatMap((value) => {
-    const key = normalizeKey(value);
-    return Object.hasOwn(INDUSTRY_PARAM_ALIASES, key) ? INDUSTRY_PARAM_ALIASES[key] ?? [] : [key];
-  });
+  const industries = params.getAll('industry').flatMap(industrySlugs);
   filters.industryIds = selectedIds(snapshot.industries, industries);
   filters.q = params.get('q') ?? '';
   const sort = params.get('sort');
@@ -148,7 +147,7 @@ export function catalogUrl(
 ): URL {
   const params = url.searchParams;
   // Leave campaign parameters and the fragment intact.
-  for (const key of ['cat', 'tag', 'brand', 'industry', 'q', 'sort', 'page', 'product']) params.delete(key);
+  for (const key of ['cat', 'tag', 'f', 'brand', 'industry', 'q', 'sort', 'page', 'product']) params.delete(key);
 
   // Retired groups without an equivalent tag need their original slug to recover the exact subset.
   const category = filters.legacyCategory ??
@@ -162,6 +161,11 @@ export function catalogUrl(
     }
   }
   appendSlugs('tag', snapshot.tags, filters.tagIds);
+  for (const group of scopedFilters(snapshot, filters.selectedCategoryId)) {
+    for (const option of group.options) {
+      if (filters.facets.get(group.key)?.has(option.id)) params.append('f', group.key + '.' + option.slug);
+    }
+  }
   appendSlugs('brand', snapshot.brands, filters.brandIds);
   appendSlugs('industry', snapshot.industries, filters.industryIds);
   if (filters.q) params.set('q', filters.q);

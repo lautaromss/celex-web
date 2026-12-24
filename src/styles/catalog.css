@@ -1151,3 +1151,21 @@ html:has(.image-viewer[open]) { overflow: hidden; }
   .image-viewer button { width: 42px; height: 42px; }
   #viewerReset { width: 60px; }
 }
+
+.family-btn > span:first-child::before {
+  content: '›';
+  display: inline-block;
+  margin-right: 7px;
+  font-weight: 700;
+}
+.family-btn[aria-expanded="true"] { color: var(--blue); font-weight: 600; }
+.family-btn[aria-expanded="true"] > span:first-child::before { transform: rotate(90deg); }
+.subcat-list .subcat-list { margin-left: 14px; border-left-color: var(--blue); }
+.subcat-list .subcat-list .subcat-btn { font-size: 13px; }
+.subcat-btn.view-all { font-weight: 600; color: var(--blue); }
+#tagList:has(.facet-group) { gap: 18px 28px; }
+@media (max-width: 960px) {
+  .subcat-btn { min-height: 40px; }
+  .filter-rail .rail-head { position: sticky; top: 0; z-index: 1; }
+}
+.tag-filters .filter-label[hidden] { display: none; }

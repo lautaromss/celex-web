@@ -1,4 +1,4 @@
-import type { ApiProduct, ApiBrand, ApiProductImage } from './liveCatalog';
+import type { ApiProduct, ApiBrand, ApiProductImage, ApiCategory, ApiTag } from './liveCatalog';
 
 export type CategoryId = 'medicion' | 'optica';
 export type CatalogSort = 'position' | 'brand' | 'sku' | 'name';
@@ -12,6 +12,7 @@ export interface ProductInput {
   category: CategoryId | null;
   subcategories: string[];
   images?: ProductImageInput[];
+  tagIds?: number[];
   description: string;
   characteristics: string;
   industries: string[];
@@ -26,6 +27,7 @@ export interface Product extends Omit<ProductInput, 'images'> {
 }
 
 export interface Subcategory {
+  parentId: number;
   id: string;
   name: string;
   category: CategoryId;
@@ -38,6 +40,9 @@ export interface Industry {
 
 export interface CatalogData {
   products: Product[];
+  categories: ApiCategory[];
+  tags: ApiTag[];
+  families: Subcategory[];
   subcategories: Subcategory[];
   industries: Industry[];
   brands: ApiBrand[];

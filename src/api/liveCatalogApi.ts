@@ -1,3 +1,5 @@
+import { byPosition, catalogOrder } from '../config/catalogOrder';
+import { categoryPath } from '../config/catalogFilters';
 import { CATALOG_IMAGE_BASE_URL } from '../config/site';
 import type {
   ApiBrand,
@@ -35,19 +37,19 @@ async function parseJsonResponse<T>(
   return (await response.json()) as T;
 }
 
-async function fetchTags(base: string, firstPage?: Promise<Response>): Promise<ApiTag[]> {
-  const tags: ApiTag[] = [];
+async function fetchDictionary<T>(base: string, path: string, label: string, firstPage?: Promise<Response>): Promise<T[]> {
+  const rows: T[] = [];
   for (;;) {
-    const offset = tags.length;
-    const page = await parseJsonResponse<ApiTag[]>(
-      firstPage ?? publicFetch(`${base}/api/tags?limit=100&offset=${offset}`, {
+    const offset = rows.length;
+    const page = await parseJsonResponse<T[]>(
+      firstPage ?? publicFetch(`${base}/api/${path}?limit=100&offset=${offset}`, {
         headers: { Accept: 'application/json' },
       }),
-      'etiquetas',
+      label,
     );
     firstPage = undefined;
-    tags.push(...page);
-    if (page.length < 100) return tags;
+    rows.push(...page);
+    if (page.length < 100) return rows;
   }
 }
 
@@ -72,16 +74,12 @@ export function resolveImageUrl(url: string | undefined): string | null {
 }
 
 function buildCategoryHelpers(categories: ApiCategory[]): {
-  byId: Map<number, ApiCategory>;
   childrenByParent: Map<number, ApiCategory[]>;
   descendants: Map<number, Set<number>>;
-  depthById: Map<number, number>;
 } {
-  const byId = new Map<number, ApiCategory>();
   const childrenByParent = new Map<number, ApiCategory[]>();
 
   for (const cat of categories) {
-    byId.set(cat.id, cat);
     const parentKey = cat.parent_id ?? 0;
     const siblings = childrenByParent.get(parentKey);
     if (siblings) siblings.push(cat);
@@ -89,9 +87,7 @@ function buildCategoryHelpers(categories: ApiCategory[]): {
   }
 
   for (const siblings of childrenByParent.values()) {
-    siblings.sort(
-      (a, b) => a.sort_position - b.sort_position || a.name.localeCompare(b.name, 'es'),
-    );
+    siblings.sort(byPosition);
   }
 
   const descendants = new Map<number, Set<number>>();
@@ -114,65 +110,35 @@ function buildCategoryHelpers(categories: ApiCategory[]): {
     collectDescendants(cat.id);
   }
 
-  const depthById = new Map<number, number>();
-  const getDepth = (id: number, guard = 0): number => {
-    if (guard > 16) return guard;
-    const cached = depthById.get(id);
-    if (cached !== undefined) return cached;
-    const cat = byId.get(id);
-    if (!cat || cat.parent_id === null) {
-      depthById.set(id, 0);
-      return 0;
-    }
-    const depth = getDepth(cat.parent_id, guard + 1) + 1;
-    depthById.set(id, depth);
-    return depth;
-  };
-
-  for (const cat of categories) {
-    getDepth(cat.id);
-  }
-
-  return { byId, childrenByParent, descendants, depthById };
+  return { childrenByParent, descendants };
 }
 
-function pickPrimaryCategoryLabel(
-  categoryIds: number[],
-  byId: Map<number, ApiCategory>,
-  depthById: Map<number, number>,
-): string | null {
-  let best: ApiCategory | null = null;
-  let bestDepth = -1;
+export async function homepageIndustries() {
+  return (await fetchDictionary<ApiIndustry>(getApiBase(), 'industries', 'industrias'))
+    .filter(i => !EXCLUDED_INDUSTRY_SLUGS.has(i.slug)).sort(byPosition);
+}
 
-  for (const id of categoryIds) {
-    const cat = byId.get(id);
-    if (!cat || EXCLUDED_CATEGORY_SLUGS.has(cat.slug)) continue;
-    const depth = depthById.get(id) ?? 0;
-    if (depth >= bestDepth) {
-      best = cat;
-      bestDepth = depth;
-    }
-  }
-
-  return best?.name ?? null;
+function categoryLabel(order: ReturnType<typeof catalogOrder>, ids: number[]) {
+  const node = order.ordered[order.primary(ids)];
+  return node && !EXCLUDED_CATEGORY_SLUGS.has(node.slug) ? node.name : null;
 }
 
 export async function fetchFeaturedProducts() {
   const base = getApiBase();
   const [products, categories] = await Promise.all([
     parseJsonResponse<ApiProduct[]>(publicFetch(`${base}/api/products?featured=true`), 'destacados'),
-    parseJsonResponse<ApiCategory[]>(publicFetch(`${base}/api/categories?limit=100`), 'categorías')
+    fetchDictionary<ApiCategory>(base, 'categories', 'categorías', publicFetch(`${base}/api/categories?limit=100`))
       .catch(() => []), // Category labels are optional on the homepage.
   ]);
-  const { byId, depthById } = buildCategoryHelpers(categories);
-  return products.filter(item => item.featured && item.published).map(item => {
+  const order = catalogOrder(categories);
+  return products.filter(item => item.featured && item.published).sort(order.compare).map(item => {
     const image = catalogImages(item)[0];
     return {
       id: item.id,
       slug: item.slug?.trim() || '',
       sku: item.sku?.trim() || '',
       name: item.name,
-      category: pickPrimaryCategoryLabel(item.category_ids, byId, depthById),
+      category: categoryLabel(order, item.category_ids),
       imageUrl: image?.url ?? null,
       imageAlt: image?.alt ?? item.name,
       description: extractPlainText(
@@ -197,33 +163,33 @@ export async function fetchLiveCatalog(usePreload = true): Promise<LiveCatalogSn
     preload?.categories ?? publicFetch(`${base}/api/categories?limit=100`, { headers });
   const brandsPromise = preload?.brands ?? publicFetch(`${base}/api/brands`, { headers });
   const industriesPromise =
-    preload?.industries ?? publicFetch(`${base}/api/industries`, { headers });
+    preload?.industries ?? publicFetch(`${base}/api/industries?limit=100`, { headers });
 
   const [rawProducts, rawCategories, rawBrands, rawIndustries, tags] = await Promise.all([
     parseJsonResponse<ApiProduct[]>(productsPromise, 'productos'),
-    parseJsonResponse<ApiCategory[]>(categoriesPromise, 'categorías'),
+    fetchDictionary<ApiCategory>(base, 'categories', 'categorías', categoriesPromise),
     parseJsonResponse<ApiBrand[]>(brandsPromise, 'marcas'),
-    parseJsonResponse<ApiIndustry[]>(industriesPromise, 'industrias'),
-    fetchTags(base, preload?.tags),
+    fetchDictionary<ApiIndustry>(base, 'industries', 'industrias', industriesPromise),
+    fetchDictionary<ApiTag>(base, 'tags', 'etiquetas', preload?.tags),
   ]);
 
   const tagById = new Map(tags.map((tag) => [tag.id, tag]));
   const brandById = new Map<number, ApiBrand>(rawBrands.map((b) => [b.id, b]));
   const visibleIndustries = rawIndustries
     .filter((ind) => !EXCLUDED_INDUSTRY_SLUGS.has(ind.slug.toLowerCase()))
-    .sort((a, b) => a.sort_position - b.sort_position || a.name.localeCompare(b.name, 'es'));
+    .sort(byPosition);
   const industryById = new Map<number, ApiIndustry>(visibleIndustries.map((i) => [i.id, i]));
 
-  const { byId: categoryById, childrenByParent, descendants, depthById } =
+  const order = catalogOrder(rawCategories);
+  const { childrenByParent, descendants } =
     buildCategoryHelpers(rawCategories);
 
   const products: CatalogProduct[] = rawProducts
     .filter((item) => item.published !== false)
-    // Keep the default catalogue order across filters and pages. Match the API's tie-break.
-    .sort((a, b) => a.sort_position - b.sort_position || b.id - a.id)
+    .sort(order.compare)
     .map((item) => {
       const brand = item.brand_id !== null ? (brandById.get(item.brand_id) ?? null) : null;
-      const validIndustryIds = item.industry_ids.filter((id) => industryById.has(id));
+      const validIndustryIds = visibleIndustries.filter(i => item.industry_ids.includes(i.id)).map(i => i.id);
       const industryNames = validIndustryIds
         .map((id) => industryById.get(id)?.name ?? '')
         .filter((name) => name.length > 0);
@@ -233,14 +199,10 @@ export async function fetchLiveCatalog(usePreload = true): Promise<LiveCatalogSn
       const sku = item.sku?.trim() || null;
       const tagIds = (item.tag_ids ?? []).filter((id) => tagById.has(id));
       const characteristics = item.characteristics?.trim() || null;
-      const primaryCategoryLabel = pickPrimaryCategoryLabel(
-        item.category_ids,
-        categoryById,
-        depthById,
-      );
+      const primaryCategoryLabel = categoryLabel(order, item.category_ids);
 
       const categoryNamesText = item.category_ids
-        .map((id) => categoryById.get(id)?.name ?? '')
+        .flatMap(id => categoryPath(rawCategories, id).map(c => c.name))
         .join(' ');
 
       const searchText = [
@@ -286,35 +248,16 @@ export async function fetchLiveCatalog(usePreload = true): Promise<LiveCatalogSn
     return products.filter((p) => p.categoryIds.some((id) => allowed.has(id))).length;
   };
 
-  // Build strictly 2-level category tree (roots + direct children), hiding 0-count nodes.
-  const rootCategories = (childrenByParent.get(0) ?? []).filter(
-    (cat) => !EXCLUDED_CATEGORY_SLUGS.has(cat.slug),
-  );
-
-  const categoryTree: CatalogCategoryNode[] = rootCategories
-    .map((root): CatalogCategoryNode => {
-      const children: CatalogCategoryNode[] = (childrenByParent.get(root.id) ?? [])
-        .filter((child) => !EXCLUDED_CATEGORY_SLUGS.has(child.slug))
-        .map((child) => ({
-          id: child.id,
-          name: child.name,
-          slug: child.slug,
-          parentId: child.parent_id,
-          count: countForCategory(child.id),
-          children: [],
-        }))
-        .filter((child) => child.count > 0);
-
-      return {
-        id: root.id,
-        name: root.name,
-        slug: root.slug,
-        parentId: null,
-        count: countForCategory(root.id),
-        children,
-      };
-    })
-    .filter((root) => root.count > 0);
+  function branch(parentId: number): CatalogCategoryNode[] {
+    return (childrenByParent.get(parentId) ?? [])
+      .filter(c => !EXCLUDED_CATEGORY_SLUGS.has(c.slug))
+      .map(c => ({
+        id: c.id, name: c.name, slug: c.slug, parentId: c.parent_id,
+        count: countForCategory(c.id), children: branch(c.id),
+      }))
+      .filter(node => node.count > 0);
+  }
+  const categoryTree = branch(0);
 
   const brandsWithProducts = [...rawBrands]
     .sort((a, b) => a.name.localeCompare(b.name, 'es'))
