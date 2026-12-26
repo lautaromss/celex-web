@@ -20,15 +20,15 @@ test.describe('Home page integration', () => {
 
     // Brand cards link directly to brand-filtered catalog views
     await expect(page.locator('.brands-grid a.brand-cell')).toHaveCount(5);
-    await expect(page.locator('.brands-grid a.brand-cell').first()).toHaveAttribute('href', './catalogo.html?brand=tfa-germany');
+    await expect(page.locator('.brands-grid a.brand-cell').first()).toHaveAttribute('href', '/catalogo?brand=tfa-germany');
 
-    // Featured products render cleanly with deep links to catalog modal and prominent CTA
+    // Featured products render cleanly with deep links to product page and prominent CTA
     const allCards = page.locator('#featuredProductsGrid .product-card');
     await expect(allCards.first()).toBeVisible();
     expect(await allCards.count()).toBe(3);
     await expect(allCards.first()).toContainText('TFA 30.3039.IT');
-    await expect(allCards.first().locator('.product-name-link')).toHaveAttribute('href', './catalogo.html?product=klimalogg-pro');
-    await expect(page.locator('.featured-head .featured-cta')).toHaveAttribute('href', './catalogo.html');
+    await expect(allCards.first().locator('.product-name-link')).toHaveAttribute('href', '/producto/klimalogg-pro');
+    await expect(page.locator('.featured-head .featured-cta')).toHaveAttribute('href', '/catalogo');
 
     // Industries 2x5 matrix links cleanly into filtered catalog views
     await expect(page.locator('.sector-grid .sector-card')).toHaveCount(10);
@@ -88,7 +88,7 @@ test.describe('Catalog page integration', () => {
       json: industries.map(ind => ({ ...ind, sort_position: ind.id === 101 ? 0 : 1 })),
     }));
     await page.goto('/catalogo.html');
-    await expect(page.locator('#heroQuickCats button')).toHaveText([/^Todos/, /^Óptica/, /^Medición/]);
+    await expect(page.locator('#heroQuickCats a')).toHaveText([/^Todos/, /^Óptica/, /^Medición/]);
     await expect(page.locator('#catTree .subcat-btn span:first-child')).toHaveText([
       'Lupas LED', 'Telescopios', 'Termohigrómetros', 'Termómetros y Termocuplas', 'Estaciones Meteorológicas',
     ]);
@@ -127,7 +127,7 @@ test.describe('Catalog page integration', () => {
     const selectedTags = page.locator('#tagList [aria-pressed="true"]');
     await page.goto('/catalogo.html?utm_source=mail#catalogo');
     await page.locator('[data-hero-cat-id="10"]').click();
-    expect(params().get('cat')).toBe('instrumentos-de-medicion');
+    expect(new URL(page.url()).pathname).toBe('/catalogo/instrumentos-de-medicion');
     await page.locator('[data-cat-id="11"]').click();
     await page.locator('[data-tag-id="1"]').click();
     await page.locator('[data-tag-id="2"]').click();
@@ -137,7 +137,7 @@ test.describe('Catalog page integration', () => {
     await search.pressSequentially('óptico & sonda');
     await next.click();
     await expect(results).toContainText('25–48 de 55');
-    expect(params().get('cat')).toBe('termohigrometros');
+    expect(new URL(page.url()).pathname).toBe('/catalogo/termohigrometros');
     expect(params().getAll('tag')).toEqual(['digitales', 'analogicos']);
     expect(params().getAll('brand')).toEqual(['tfa-germany', 'luft-germany']);
     expect(params().getAll('industry')).toEqual(['laboratorios', 'quimica']);
@@ -176,7 +176,7 @@ test.describe('Catalog page integration', () => {
     expect(params().getAll('brand')).toEqual(['luft-germany']);
     expect(params().has('page')).toBe(false);
     await page.locator('#chipsClearAll').click();
-    await expect(page).toHaveURL(/catalogo\.html\?utm_source=mail#catalogo$/);
+    await expect(page).toHaveURL(/catalogo\?utm_source=mail#catalogo$/);
     await expect(sort).toHaveValue('position');
     await page.goBack();
     await expect(brands).toHaveCount(1);
@@ -199,7 +199,7 @@ test.describe('Catalog page integration', () => {
     });
     await page.goto('/catalogo.html?cat=medicion&industry=Laboratorio+y+química&brand=unknown&tag=unknown&sort=bad&page=999');
     await expect(page.locator('#resultsCount')).toContainText('25–26 de 26');
-    expect(new URL(page.url()).search).toBe('?cat=instrumentos-de-medicion&industry=laboratorios&industry=quimica&page=2');
+    expect(new URL(page.url()).search).toBe('?industry=laboratorios&industry=quimica&page=2');
     await page.goto('/catalogo.html?cat=unknown&page=-4&industry=constructor');
     await expect(page.locator('#resultsCount')).toContainText('1–24 de 26');
     expect(new URL(page.url()).search).toBe('');
@@ -226,7 +226,7 @@ test.describe('Catalog page integration', () => {
     const cards = page.locator('#productsGrid .product-card:not(.skeleton-card)');
     await page.goto('/catalogo.html?cat=prismas');
     await expect(cards).toHaveCount(2);
-    await expect(page).toHaveURL(/\?cat=accesorios-de-telescopios&tag=prismas$/);
+    await expect(page).toHaveURL(/accesorios-de-telescopios\?tag=prismas$/);
     const pills = page.getByRole('group', { name: 'Etiquetas' });
     const prismas = pills.getByRole('button', { name: /Prismas/ });
     await expect(prismas).toContainText('2');
@@ -279,22 +279,22 @@ test.describe('Catalog page integration', () => {
     const results = page.locator('#resultsCount');
     await expect(cards).toHaveCount(24);
     await expect(results).toContainText('1–24 de 105');
-    await expect(nav.getByRole('button', { name: 'Página anterior' })).toBeDisabled();
+    await expect(nav.locator('[aria-label="Página anterior"]')).toHaveAttribute('aria-disabled', 'true');
     const initialRequests = [...requests];
     expect(requests.filter((url) => url.startsWith('/api/products'))).toEqual(['/api/products']);
-    await nav.getByRole('button', { name: 'Página siguiente' }).click();
+    await nav.getByRole('link', { name: 'Página siguiente' }).click();
     await expect(results).toContainText('25–48 de 105');
     await expect(cards.first()).toContainText('ITEM-25');
-    await expect(nav.getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page');
-    await nav.getByRole('button', { name: 'Página 5' }).click();
+    await expect(nav.getByRole('link', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page');
+    await nav.getByRole('link', { name: 'Página 5' }).click();
     await expect(cards).toHaveCount(9);
     await expect(cards.last()).toContainText('ITEM-105');
-    await expect(nav.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
-    await page.locator('#pageShortcuts').getByRole('button', { name: 'Página anterior' }).click();
+    await expect(nav.locator('[aria-label="Página siguiente"]')).toHaveAttribute('aria-disabled', 'true');
+    await page.locator('#pageShortcuts').getByRole('link', { name: 'Página anterior' }).click();
     await expect(results).toContainText('73–96 de 105');
     await page.locator('#sortSelect').selectOption('sku');
     await expect(results).toContainText('1–24 de 105');
-    await nav.getByRole('button', { name: 'Página 5' }).click();
+    await nav.getByRole('link', { name: 'Página 5' }).click();
     await page.locator('#searchInput').fill('ITEM-105');
     await expect(cards).toHaveCount(1);
     await expect(cards).toContainText('ITEM-105');
@@ -323,13 +323,13 @@ test.describe('Catalog page integration', () => {
     await page.locator('[data-cat-id="11"]').click();
     await expect(page.locator('#filterRail')).toBeHidden();
     const nav = page.locator('#pagination');
-    await nav.getByRole('button', { name: 'Página 15' }).click();
+    await nav.getByRole('link', { name: 'Página 15' }).click();
     await expect(page.locator('#productsGrid')).toBeFocused();
     await expect(page.locator('#resultsCount')).toContainText('337–353 de 353');
     await expect(page.getByRole('button', { name: 'Digitales 48' })).toBeVisible();
     await page.getByRole('button', { name: 'Digitales 48' }).click();
     await expect(page.locator('#resultsCount')).toContainText('1–24 de 48');
-    await page.locator('#pageShortcuts button').last().click();
+    await page.locator('#pageShortcuts a').last().click();
     await expect(page.locator('#resultsCount')).toContainText('25–48 de 48');
     await expect(page.locator('#productsGrid .product-card').last()).toContainText('TEST-48');
     await page.getByRole('button', { name: 'Todas 353' }).click();
@@ -337,7 +337,7 @@ test.describe('Catalog page integration', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
-  test('filters, URL query params, quote modal, and HTML sanitization work', async ({ page }) => {
+  test('filters, URL query params, product page, and HTML sanitization work', async ({ page }) => {
     await mockCatalogApi(page);
     await page.goto('/catalogo.html?cat=optica');
 
@@ -355,46 +355,41 @@ test.describe('Catalog page integration', () => {
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText('TFA 30.3039.IT');
 
-    // Quote modal opens, syncs deep-link URL, sanitizes script tags, and closes cleanly on Escape
+    // Product links preserve the search on return and sanitize descriptions
     await cards.first().locator('.quote-trigger').click();
-    await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
-    await expect(page).toHaveURL(/\?q=KlimaLogg&product=klimalogg-pro$/);
-    await expect(page.locator('#modalTitle')).toContainText('KlimaLogg Pro');
+    await expect(page).toHaveURL(/\/producto\/klimalogg-pro$/);
+    await expect(page.locator('#productTitle')).toContainText('KlimaLogg Pro');
     await expect(page.locator('#mSpecsWrap')).toBeVisible();
     await expect(page.locator('#mWaLink')).toHaveAttribute('href', /TFA%2030\.3039\.IT|TFA\+30\.3039\.IT/);
     const xssExecuted = await page.evaluate(() => (window as unknown as { __xss?: number }).__xss);
     expect(xssExecuted).toBeUndefined();
 
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#quoteModalBackdrop')).not.toHaveClass(/open/);
+    await page.goBack();
     await expect(page).toHaveURL(/\?q=KlimaLogg$/);
 
-    // Direct SKU deep link normalizes to slug and auto-opens the product modal
+    // Direct SKU deep link normalizes to slug and opens the product page
     await page.goto('/catalogo.html?product=LUFT+TK1272');
-    await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
-    await expect(page.locator('#modalTitle')).toContainText('Termocupla Doble Entrada TK1272');
-    await expect(page).toHaveURL(/\?product=termocupla-tk1272$/);
-    await page.locator('#closeQuoteModal').click();
-    await expect(page.locator('#quoteModalBackdrop')).not.toHaveClass(/open/);
-    await expect(page).toHaveURL(/\/catalogo\.html$/);
+    await expect(page.locator('#productTitle')).toContainText('Termocupla Doble Entrada TK1272');
+    await expect(page).toHaveURL(/\/producto\/termocupla-tk1272$/);
+    await page.locator('#backCatalog').click();
+    await expect(page).toHaveURL(/\/catalogo$/);
 
     // Empty state + reset
+    await expect(cards).toHaveCount(6);
     await page.locator('#searchInput').fill('producto-inexistente-xyz');
     await expect(page.locator('#emptyState')).toBeVisible();
     await page.locator('#emptyResetBtn').click();
     await expect(cards).toHaveCount(6);
   });
 
-  test('featured home card deep-links into catalog modal and mobile search stays visible', async ({ page }) => {
+  test('featured home card deep-links into product page and mobile search stays visible', async ({ page }) => {
     await mockCatalogApi(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/index.html');
     await page.locator('#featuredProductsGrid .product-card .product-name-link').first().click();
-    await expect(page).toHaveURL(/\/catalogo\.html\?product=klimalogg-pro$/);
-    await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
-    await expect(page.locator('#modalTitle')).toContainText('KlimaLogg Pro');
-    await page.locator('#closeQuoteModal').click();
-    await expect(page.locator('#quoteModalBackdrop')).not.toHaveClass(/open/);
+    await expect(page).toHaveURL(/\/producto\/klimalogg-pro$/);
+    await expect(page.locator('#productTitle')).toContainText('KlimaLogg Pro');
+    await page.locator('#backCatalog').click();
     // Search bar is directly visible above the products grid on mobile without opening filters
     await expect(page.locator('#filterRail')).toBeHidden();
     await expect(page.locator('#searchInput')).toBeVisible();

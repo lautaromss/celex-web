@@ -18,7 +18,7 @@ async function openGallery(page: Page) {
   return product.images;
 }
 
-test('viewer starts on selected image, zooms and restores the quote dialog', async ({ page }) => {
+test('viewer starts on selected image, zooms and restores the product page', async ({ page }) => {
   const photos = await openGallery(page);
   await page.click('#mNext');
   await page.click('#mImg');
@@ -40,11 +40,10 @@ test('viewer starts on selected image, zooms and restores the quote dialog', asy
   await page.click('#viewerPrev');
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
-  await expect(page.locator('#quoteModalBackdrop')).toBeVisible();
+  await expect(page.locator('#sheetProduct')).toBeVisible();
   await expect(page.locator('#mEnlarge')).toBeFocused();
   await expect(page.locator('#mImg')).toHaveAttribute('src', photos[2]!.url);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#quoteModalBackdrop')).toBeHidden();
+  await page.goBack();
   await page.click('.quote-trigger[data-quote-id="2"]');
   await page.click('#mEnlarge');
   await expect(page.locator('#viewerNext')).toBeHidden();
@@ -56,7 +55,7 @@ test('viewer starts on selected image, zooms and restores the quote dialog', asy
   await page.keyboard.press('0');
   await expect(page.locator('#viewerReset')).toHaveText('100%');
   await page.click('#viewerClose');
-  await page.click('#closeQuoteModal');
+  await page.click('#backCatalog');
   await page.click('.quote-trigger[data-quote-id="6"]');
   await expect(page.locator('#mEnlarge')).toBeDisabled();
 });

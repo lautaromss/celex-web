@@ -5,6 +5,12 @@ import { defineConfig, loadEnv } from 'vite';
 const fromRoot = (relativePath: string): string =>
   fileURLToPath(new URL(relativePath, import.meta.url));
 
+function productRoute(req: { url?: string }, _res: unknown, next: () => void) {
+  if (req.url?.startsWith('/producto/')) req.url = '/ficha.html';
+  if (/^\/catalogo(?:\/[^/?]+)?\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/catalogo.html';
+  next();
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiProxyTarget =
@@ -12,23 +18,29 @@ export default defineConfig(({ mode }) => {
   const apiBaseUrl = (env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
   return {
-    base: './',
+    base: '/',
     plugins: [
+      {
+        name: 'product-routes',
+        configureServer(server) { server.middlewares.use(productRoute); },
+        configurePreviewServer(server) { server.middlewares.use(productRoute); },
+      },
       {
         name: 'site-layout',
         transformIndexHtml: {
           order: 'pre',
           handler(html, { filename }) {
             const catalog = filename.endsWith('/catalogo.html');
+            const product = filename.endsWith('/ficha.html');
             const current = 'aria-current="page"';
-            return html.replace(/<!-- site-(header|contact|footer) -->/g, (_, component) =>
+            const layout = html.replace(/<!-- site-(header|contact|footer|product) -->/g, (_, component) =>
               readFileSync(fromRoot(`./src/components/${component}.html`), 'utf8')
-                .replaceAll('{{home}}', catalog ? './index.html' : '#top')
-                .replaceAll('{{sections}}', catalog ? './index.html' : '')
-                .replaceAll('{{catalog}}', catalog ? '#top' : './catalogo.html')
+                .replaceAll('{{home}}', catalog || product ? '/' : '#top')
+                .replaceAll('{{sections}}', catalog || product ? '/' : '')
+                .replaceAll('{{catalog}}', catalog ? '#top' : '/catalogo')
                 .replaceAll('{{catalogLabel}}', catalog ? 'Catálogo' : 'Ver Catálogo')
                 .replaceAll('{{catalogCurrent}}', catalog ? current : '')
-                .replaceAll('{{homeCurrent}}', catalog ? '' : current)
+                .replaceAll('{{homeCurrent}}', catalog || product ? '' : current)
                 .replaceAll('{{waQuery}}', catalog
                   ? '?text=' + encodeURIComponent('Hola Celex, quisiera solicitar una cotización mayorista desde el catálogo web.')
                   : '')
@@ -36,6 +48,7 @@ export default defineConfig(({ mode }) => {
                   ? 'Solicitud de cotización - Catálogo Celex'
                   : 'Consulta comercial - Celex Group')),
             );
+            return product || catalog ? layout.replaceAll('="./', '="/') : layout;
           },
         },
       },
@@ -59,9 +72,19 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rollupOptions: {
+        output: {
+          // Keep the shared navigation helpers in one request on a cold visit.
+          manualChunks(id) {
+            if (id.endsWith('/src/pages/home/main.ts') || id.endsWith('/src/pages/home/entry.ts')) return 'home';
+            if (id.includes('modulepreload-polyfill') || id.endsWith('/src/api/liveCatalogApi.ts')) return 'shared';
+            if (id.endsWith('/src/pages/router.ts') || id.endsWith('/src/config/industryLinks.ts') ||
+                id.endsWith('/src/pages/catalog/productPath.ts')) return 'public';
+          },
+        },
         input: {
           main: fromRoot('./index.html'),
           catalogo: fromRoot('./catalogo.html'),
+          ficha: fromRoot('./ficha.html'),
           admin: fromRoot('./admin.html'),
         },
       },

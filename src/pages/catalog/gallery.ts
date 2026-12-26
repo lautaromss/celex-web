@@ -3,7 +3,6 @@ import { getById } from '../../utils/dom';
 import { openViewer } from './imageViewer';
 
 const enlarge = getById<HTMLButtonElement>('mEnlarge');
-const modal = getById('quoteModalBackdrop');
 const stage = getById('mImageStage');
 const thumbnails = getById('mThumbnails');
 const counter = getById('mImageCount');
@@ -49,7 +48,6 @@ function select(index: number) {
 export function showGallery(items: CatalogImage[]) {
   images = items;
   const multiple = items.length > 1;
-  modal.classList.toggle('has-gallery', multiple);
   previous.hidden = next.hidden = thumbnails.hidden = counter.hidden = !multiple;
   thumbnails.replaceChildren();
   counter.textContent = '';
@@ -76,26 +74,19 @@ export function showGallery(items: CatalogImage[]) {
 }
 
 enlarge.addEventListener('click', () => {
+  const opened = images;
   openViewer(images, current, (index) => {
+    if (images !== opened || !enlarge.getClientRects().length) return;
     if (index !== current) select(index);
-    (enlarge.disabled ? getById('closeQuoteModal') : enlarge).focus({ preventScroll: true });
+    (enlarge.disabled ? getById('backCatalog') : enlarge).focus({ preventScroll: true });
   });
 });
 previous.addEventListener('click', () => select(current - 1));
 next.addEventListener('click', () => select(current + 1));
-modal.addEventListener('keydown', (event) => {
+document.addEventListener('keydown', (event) => {
+  if (enlarge.closest('[hidden]')) return;
+  if (event.defaultPrevented || getById<HTMLDialogElement>('imageViewer').open) return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.key === 'Tab') {
-    const first = getById('closeQuoteModal');
-    const last = modal.querySelector<HTMLElement>('.modal-ch-btn:last-child');
-    if (last && event.shiftKey && event.target === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (last && !event.shiftKey && event.target === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
   if (images.length < 2 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
   event.preventDefault();
   select(current + (event.key === 'ArrowRight' ? 1 : -1));

@@ -1,3 +1,4 @@
+import { catalogPath } from './catalogSeo';
 import { industrySlugs, normalizeKey } from '../../config/industryLinks';
 export { normalizeKey } from '../../config/industryLinks';
 import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
@@ -64,10 +65,6 @@ function selectedIds(items: Lookup[], values: string[]): Set<number> {
     if (item) ids.add(item.id);
   }
   return ids;
-}
-
-export function productUrlKey(product: Pick<CatalogProduct, 'id' | 'slug' | 'sku'>): string {
-  return product.slug?.trim() || product.sku?.trim() || String(product.id);
 }
 
 export function resolveProductParam(
@@ -143,7 +140,6 @@ export function catalogUrl(
   snapshot: LiveCatalogSnapshot,
   filters: CatalogUIState,
   page: number,
-  activeProduct: CatalogProduct | null = null,
 ): URL {
   const params = url.searchParams;
   // Leave campaign parameters and the fragment intact.
@@ -152,7 +148,8 @@ export function catalogUrl(
   // Retired groups without an equivalent tag need their original slug to recover the exact subset.
   const category = filters.legacyCategory ??
     snapshot.categories.find((item) => item.id === filters.selectedCategoryId);
-  if (category) params.set('cat', category.slug);
+  url.pathname = catalogPath(filters.legacyCategory ? undefined : category);
+  if (filters.legacyCategory) params.set('cat', filters.legacyCategory.slug);
 
   function appendSlugs(key: string, items: Lookup[], ids: Set<number>): void {
     for (const id of ids) {
@@ -171,6 +168,5 @@ export function catalogUrl(
   if (filters.q) params.set('q', filters.q);
   if (filters.sort !== 'position') params.set('sort', filters.sort);
   if (page > 1) params.set('page', String(page));
-  if (activeProduct) params.set('product', productUrlKey(activeProduct));
   return url;
 }

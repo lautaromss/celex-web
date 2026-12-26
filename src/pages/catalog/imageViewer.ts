@@ -78,7 +78,7 @@ export function openViewer(
 ) {
   if (!items.length || dialog.open) return;
   photos = items;
-  getById('viewerTitle').textContent = getById('modalTitle').textContent;
+  getById('viewerTitle').textContent = getById('productTitle').textContent;
   prev.hidden = next.hidden = items.length === 1;
   dialog.showModal();
   show(position);
@@ -112,8 +112,6 @@ zoomOut.addEventListener('click', () => zoom(scale - 0.5));
 reset.addEventListener('click', () => zoom(1));
 
 dialog.addEventListener('keydown', (event) => {
-  // Let native Escape close this dialog without also closing the underlying quote.
-  if (event.key === 'Escape') event.stopPropagation();
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'ArrowRight' && photos.length > 1) show(index + 1);
   else if (event.key === 'ArrowLeft' && photos.length > 1) show(index - 1);

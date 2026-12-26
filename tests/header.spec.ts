@@ -26,9 +26,9 @@ test('shared header fits both pages and keeps catalog filters', async ({ page })
   }
   await toggle.click();
   await header.locator('#mobileDrawer [aria-current]').click();
-  await expect(page).toHaveURL(/catalogo.html\?q=test#top$/);
+  await expect(page).toHaveURL(/catalogo\?q=test#top$/);
   await expect(header.locator('#mobileDrawer')).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
   await header.locator('.nav-desktop').getByText('Marcas').click();
-  await expect(page).toHaveURL(/index.html#marcas$/);
+  await expect(page).toHaveURL(/\/#marcas$/);
 });

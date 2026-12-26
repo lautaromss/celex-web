@@ -10,13 +10,14 @@ interface ImportMeta {
 }
 
 interface CatalogPreloadPayload {
-  products: Promise<Response>;
-  categories: Promise<Response>;
+  products?: Promise<Response>;
+  categories?: Promise<Response>;
   tags: Promise<Response>;
   brands: Promise<Response>;
   industries: Promise<Response>;
 }
 
 interface Window {
+  __CELEX_FEATURED__?: Promise<Response>;
   __CELEX_CATALOG_PRELOAD__?: CatalogPreloadPayload;
 }

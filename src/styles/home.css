@@ -1,17 +1,4 @@
-@import './tokens.css';
-@import './contact.css';
-@import './footer.css';
-
-body {
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: 16px;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-}
-
+:where(body[data-page="home"]) {
 .btn {
   display: inline-flex;
   align-items: center;
@@ -760,4 +747,5 @@ body {
   .sector-apps { grid-column: 2; grid-row: 2; }
   .sector-go { grid-column: 2; grid-row: 3; margin-top: 2px; }
   .diptych-cap { flex-direction: column; align-items: flex-start; }
+}
 }

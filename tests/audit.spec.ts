@@ -219,15 +219,15 @@ test.describe('Visual, Layout, Runtime & Accessibility Audit', () => {
     await page.waitForTimeout(200);
     await maybeScreenshot(page, 'state-home-mobile-slide2.png', false);
 
-    // Catalog: quote modal (desktop + mobile) + mobile filter drawer
+    // Catalog: product page (desktop + mobile) + mobile filter drawer
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockCatalogApi(page);
     await page.goto('/catalogo.html', { waitUntil: 'networkidle' });
     await page.locator('#productsGrid .product-card .quote-trigger').first().click();
-    await expect(page.locator('#quoteModalBackdrop')).toHaveClass(/open/);
-    await assertNoAxeViolations('catalog quote modal');
-    await maybeScreenshot(page, 'state-catalog-quote-modal-desktop.png', false);
-    await page.keyboard.press('Escape');
+    await expect(page.locator('#sheetProduct')).toBeVisible();
+    await assertNoAxeViolations('catalog product page');
+    await maybeScreenshot(page, 'state-product-desktop.png', false);
+    await page.goBack();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#openFilterMobile').click();
@@ -237,8 +237,8 @@ test.describe('Visual, Layout, Runtime & Accessibility Audit', () => {
     await expect(page.locator('#filterRail')).not.toHaveClass(/mobile-open/);
 
     await page.locator('#productsGrid .product-card .quote-trigger').first().click();
-    await maybeScreenshot(page, 'state-catalog-quote-modal-mobile.png', false);
-    await page.keyboard.press('Escape');
+    await expect(page.locator('#sheetProduct')).toBeVisible();
+    await maybeScreenshot(page, 'state-product-mobile.png', false);
 
     // Admin: closed mobile rail casts no shadow + open editor drawer + subcategories/industries a11y
     await page.setViewportSize({ width: 390, height: 844 });

@@ -12,6 +12,7 @@ export interface ApiProduct {
   id: number;
   sort_position: number;
   legacy_id: number | null;
+  updated_at?: string;
   type: string;
   name: string;
   slug: string;
@@ -74,6 +75,7 @@ export interface CatalogProduct {
   brandName: string | null;
   categoryIds: number[];
   tagIds: number[];
+  categoryId: number | undefined;
   primaryCategoryLabel: string | null;
   industryIds: number[];
   industryNames: string[];

@@ -3,7 +3,7 @@ import { createMockCatalogPayload, mockCatalogApi } from './fixtures/catalogMock
 
 test('catalog uses the CDN for R2 keys and previous uploads, preserving external images', async ({ page }) => {
   const { products } = createMockCatalogPayload();
-  const cdn = 'https://images.celex.com.ar';
+  const cdn = 'https://staging.celex.com.ar/api/images';
   const legacy = 'https://pub-29851300e9324ee98cc150048ee23ec7.r2.dev';
   const external = legacy + '.example.org/external.png';
   products[0]!.images[0]!.url = 'products/relative.png';
@@ -40,15 +40,15 @@ for (const width of [1280, 375]) {
       await expect(
         page.locator('.product-card').filter({ has: trigger }).locator('img'),
       ).toHaveAttribute('src', pictures[2]!.url);
-      const photo = page.getByRole('button', { name: 'Ver ficha de ' + product.name });
+      const photo = page.getByRole('link', { name: 'Ver ficha de ' + product.name });
       await photo.locator('img').click();
-      await expect(page.locator('#modalTitle')).toHaveText(product.name);
+      await expect(page.locator('#productTitle')).toHaveText(product.name);
       await expect(img).toHaveAttribute('src', pictures[2]!.url);
-      await page.keyboard.press('Escape');
+      await page.goBack();
       await expect(photo).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(page.locator('#quoteModalBackdrop')).toBeVisible();
-      await page.click('#closeQuoteModal');
+      await expect(page.locator('#sheetProduct')).toBeVisible();
+      await page.click('#backCatalog');
       await trigger.click();
       await expect(img).toHaveAttribute('src', pictures[2]!.url);
       await expect(img).toHaveAttribute('alt', 'Vista 2');
@@ -70,21 +70,21 @@ for (const width of [1280, 375]) {
       await expect(img).toHaveAttribute('src', pictures[4]!.url);
       await expect(thumbs.last()).toBeInViewport({ ratio: 0.95 });
       expect(
-        await page.locator('.quote-modal').evaluate((el) => el.scrollWidth - el.clientWidth),
+        await page.locator('.sheet').evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBe(0);
       await page.click('#mNext');
       await expect(img).toHaveAttribute('src', pictures[2]!.url);
       await page.click('#mNext');
-      await page.keyboard.press('Escape');
+      await page.goBack();
       await expect(trigger).toBeFocused();
       await trigger.click();
       await expect(img).toHaveAttribute('src', pictures[2]!.url);
-      await page.click('#closeQuoteModal');
+      await page.click('#backCatalog');
       await page.click('.quote-trigger[data-quote-id="2"]');
       await expect(page.locator('#mNext')).toBeHidden();
       await expect(page.locator('#mThumbnails')).toBeHidden();
       await expect(img).toHaveAttribute('src', products[1]!.images[0]!.url);
-      await page.click('#closeQuoteModal');
+      await page.click('#backCatalog');
       await page.click('.quote-trigger[data-quote-id="6"]');
       await expect(page.locator('#mImageStage')).toHaveText('Sin imagen');
       await expect(page.locator('#mPrev')).toBeHidden();

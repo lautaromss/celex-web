@@ -9,14 +9,14 @@ test('shared footer links to categories, local contact and home sections', async
   const labels = await links.allTextContents();
   await expect(footer.locator('.social-subtle svg')).toHaveCount(2);
   await links.getByText('Instrumentos de Medición').click();
-  await expect(page).toHaveURL(/cat=instrumentos-de-medicion/);
+  await expect(page).toHaveURL(/catalogo\/instrumentos-de-medicion/);
   await expect(links).toHaveText(labels);
   await expect(footer.locator('.social-subtle svg')).toHaveCount(2);
   await page.setViewportSize({ width: 320, height: 700 });
   await links.getByText('Instrumentos Ópticos').click();
-  await expect(page).toHaveURL(/cat=instrumentos-opticos/);
+  await expect(page).toHaveURL(/catalogo\/instrumentos-opticos/);
   await links.getByText('Contacto').click();
-  await expect(page).toHaveURL(/catalogo.html.*#contacto$/);
+  await expect(page).toHaveURL(/catalogo.*#contacto$/);
   await links.getByText('Marcas').click();
-  await expect(page).toHaveURL(/index.html#marcas$/);
+  await expect(page).toHaveURL(/\/#marcas$/);
 });

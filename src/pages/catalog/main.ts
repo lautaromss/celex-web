@@ -1,8 +1,8 @@
+import { pushEntry } from '../history';
 import { legacyTagOverrides } from './retiredFamilies';
 import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
 import '../../styles/catalog.css';
-import { showGallery } from './gallery';
-import { initHeader } from '../../components/header';
+import { productPath } from './productPath';
 import { fetchLiveCatalog } from '../../api/liveCatalogApi';
 import type { CatalogSort } from '../../types/catalog';
 import type {
@@ -11,11 +11,25 @@ import type {
   CatalogProduct,
   LiveCatalogSnapshot,
 } from '../../types/liveCatalog';
-import { buildMailtoUrl, buildWhatsAppUrl } from '../../utils/contact';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 import { catalogUrl, defaultFilters, normalizeKey, readCatalogUrl } from './catalogUrl';
+import { catalogPath, catalogPresentation, isFiltered, pageLinks, PRODUCTS_PER_PAGE, resultsCount } from './catalogSeo';
 
-const PRODUCTS_PER_PAGE = 24;
+function updatePresentation(url: URL, page: number) {
+  const category = categoryById.get(state.selectedCategoryId ?? -1);
+  const { head, breadcrumb, heading, description } = catalogPresentation(
+    snapshot.categories, category, page, isFiltered(url.searchParams));
+  document.head.querySelectorAll('title, link[rel="canonical"], meta[name="description"], meta[name="robots"], meta[property="og:title"], meta[property="og:description"], meta[property="og:url"]').forEach(el => el.remove());
+  document.head.insertAdjacentHTML('beforeend', head);
+  const hero = getById('catalogView').querySelector('.catalog-hero')!;
+  hero.querySelector('.breadcrumb')!.innerHTML = breadcrumb;
+  hero.querySelector('h1')!.innerHTML = heading;
+  hero.querySelector('.catalog-hero-lead')!.innerHTML = description;
+}
+
+function plainClick(event: MouseEvent) {
+  return !event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
 
 const HERO_SHORT_LABELS: Record<string, string> = {
   'instrumentos-de-medicion': 'Medición',
@@ -38,8 +52,6 @@ let categoryById = new Map<number, ApiCategory>();
 let rootIdByCategoryId = new Map<number, number>();
 let catalogReady = false;
 let editingSearch = false;
-let currentPage = 1;
-let activeProduct: CatalogProduct | null = null;
 
 function rebuildCategoryLookups(): void {
   categoryById = new Map(snapshot.categories.map((cat) => [cat.id, cat]));
@@ -110,18 +122,20 @@ function renderHeroQuickCats(): void {
     state.selectedCategoryId !== null && state.selectedCategoryId === activeRootId;
 
   const buttons = [
-    `<button type="button" class="hero-cat-btn ${state.selectedCategoryId === null ? 'active' : ''}" data-hero-cat-id="all">Todos (${total})</button>`,
+    `<a href="/catalogo" class="hero-cat-btn ${state.selectedCategoryId === null ? 'active' : ''}" data-hero-cat-id="all">Todos (${total})</a>`,
     ...snapshot.categoryTree.map((root) => {
       const label = HERO_SHORT_LABELS[root.slug] ?? root.name;
       const active = isExactRoot && state.selectedCategoryId === root.id;
-      return `<button type="button" class="hero-cat-btn ${active ? 'active' : ''}" data-hero-cat-id="${root.id}">${escapeHtml(label)} (${root.count})</button>`;
+      return `<a href="${catalogPath(root)}" class="hero-cat-btn ${active ? 'active' : ''}" data-hero-cat-id="${root.id}">${escapeHtml(label)} (${root.count})</a>`;
     }),
   ];
 
   wrap.innerHTML = buttons.join('');
 
-  queryAll<HTMLButtonElement>('[data-hero-cat-id]', wrap).forEach((btn) => {
-    btn.addEventListener('click', () => {
+  queryAll<HTMLAnchorElement>('[data-hero-cat-id]', wrap).forEach((btn) => {
+    btn.addEventListener('click', event => {
+      if (!plainClick(event)) return;
+      event.preventDefault();
       const val = btn.dataset.heroCatId;
       selectCategory(val === 'all' || !val ? null : Number(val));
       refreshAll();
@@ -137,31 +151,33 @@ function renderCatTree(): void {
       const active = node.id === selected;
       const open = depth === 0 || (selected !== null && snapshot.categoryDescendants.get(node.id)?.has(selected));
       const family = depth > 0 && node.children.length > 0;
-      const button = `<button type="button" class="${depth ? 'subcat-btn' : 'cat-radio'}${active ? ' active' : ''}${family ? ' family-btn' : ''}"
+      const link = `<a href="${catalogPath(node)}" class="${depth ? 'subcat-btn' : 'cat-radio'}${active ? ' active' : ''}${family ? ' family-btn' : ''}"
         data-cat-id="${node.id}" ${family ? 'aria-expanded="' + !!open + '"' : ''}
         ${active ? 'aria-current="true"' : ''}>
           <span>${escapeHtml(node.name)}</span><span class="cnt">${node.count}</span>
-        </button>`;
-      if (!open || !node.children.length) return button;
-      return button + `<div class="subcat-list">
-        ${family ? `<button type="button" class="subcat-btn view-all" data-cat-id="${node.id}">Ver todos</button>` : ''}
+        </a>`;
+      if (!open || !node.children.length) return link;
+      return link + `<div class="subcat-list">
+        ${family ? `<a href="${catalogPath(node)}" class="subcat-btn view-all" data-cat-id="${node.id}">Ver todos</a>` : ''}
         ${branch(node.children, depth + 1)}
       </div>`;
     }).join('');
   }
   container.innerHTML = `
-    <button type="button" class="cat-radio ${selected === null && !state.legacyCategory ? 'active' : ''}" data-cat-id="all">
+    <a href="/catalogo" class="cat-radio ${selected === null && !state.legacyCategory ? 'active' : ''}" data-cat-id="all">
       <span>Todos los instrumentos</span><span class="cnt">${snapshot.products.length}</span>
-    </button>
+    </a>
     ${branch(snapshot.categoryTree, 0)}`;
 
-  queryAll<HTMLButtonElement>('[data-cat-id]', container).forEach(btn => {
-    btn.addEventListener('click', () => {
+  queryAll<HTMLAnchorElement>('[data-cat-id]', container).forEach(btn => {
+    btn.addEventListener('click', event => {
+      if (!plainClick(event)) return;
+      event.preventDefault();
       const val = btn.dataset.catId;
       selectCategory(val === 'all' || !val ? null : Number(val));
       refreshAll();
       if (btn.classList.contains('family-btn')) {
-        container.querySelector<HTMLButtonElement>(`[data-cat-id="${val}"]`)?.focus({ preventScroll: true });
+        container.querySelector<HTMLAnchorElement>(`[data-cat-id="${val}"]`)?.focus({ preventScroll: true });
       } else if (isSubcategorySelected()) {
         closeFilterMobile();
         focusResults('resultsCount');
@@ -433,69 +449,6 @@ function renderChips(): void {
   getById<HTMLButtonElement>('chipsClearAll').addEventListener('click', resetAll);
 }
 
-let quoteTrigger: HTMLButtonElement | undefined;
-
-function openQuoteModal(
-  product: CatalogProduct,
-  trigger?: HTMLButtonElement,
-  syncHistory = true,
-): void {
-  quoteTrigger = trigger;
-  activeProduct = product;
-
-  const metaParts = [product.sku, product.brandName, product.primaryCategoryLabel].filter(
-    (part): part is string => Boolean(part),
-  );
-  getById('mSku').textContent = metaParts.join(' · ');
-  getById('modalTitle').textContent = product.name;
-  getById('mDesc').innerHTML = product.descriptionHtml;
-
-  const specsWrap = getById('mSpecsWrap');
-  const specsBody = getById('mSpecs');
-  if (product.characteristics) {
-    specsBody.textContent = product.characteristics;
-    specsWrap.hidden = false;
-  } else {
-    specsBody.textContent = '';
-    specsWrap.hidden = true;
-  }
-
-  const productLabel = [
-    product.sku ? `${product.sku} - ` : '',
-    product.name,
-    product.brandName ? ` (${product.brandName})` : '',
-  ].join('');
-
-  const message = `Hola Celex, quisiera pedir cotización mayorista y disponibilidad para: ${productLabel}.`;
-  getById<HTMLAnchorElement>('mWaLink').href = buildWhatsAppUrl(message);
-  getById<HTMLAnchorElement>('mMailLink').href = buildMailtoUrl(
-    `Cotización: ${productLabel}`,
-    message,
-  );
-
-  const backdrop = getById('quoteModalBackdrop');
-  backdrop.classList.add('open');
-  showGallery(product.images);
-  backdrop.querySelector('.quote-modal')!.scrollTop = 0;
-  getById('closeQuoteModal').focus({ preventScroll: true });
-
-  if (syncHistory) {
-    syncUrl(currentPage, 'push');
-  }
-}
-
-function closeQuoteModal(syncHistory = true): void {
-  const backdrop = getById('quoteModalBackdrop');
-  const wasOpen = backdrop.classList.contains('open') || activeProduct !== null;
-  backdrop.classList.remove('open');
-  activeProduct = null;
-  if (wasOpen && syncHistory) {
-    syncUrl(currentPage, 'restore');
-  }
-  quoteTrigger?.focus({ preventScroll: true });
-  quoteTrigger = undefined;
-}
-
 function renderProductCard(product: CatalogProduct): string {
   const pillHtml = product.primaryCategoryLabel
     ? `<span class="cat-pill-tag">${escapeHtml(product.primaryCategoryLabel)}</span>`
@@ -539,19 +492,18 @@ function renderProductCard(product: CatalogProduct): string {
 
   return `
     <article class="product-card">
-      <button type="button" class="product-stage" data-quote-id="${product.id}"
-        aria-haspopup="dialog">
+      <a id="product-photo-${product.id}" href="${productPath(product)}" class="product-stage" data-quote-id="${product.id}">
         <span class="product-stage-label">Ver ficha de ${escapeHtml(product.name)}</span>
         ${pillHtml}
         ${imgHtml}
-      </button>
+      </a>
       <div class="product-info">
         ${codeRowHtml}
-        <h3 class="product-name">${escapeHtml(product.name)}</h3>
+        <h3 class="product-name"><a id="product-name-${product.id}" href="${productPath(product)}" data-quote-id="${product.id}">${escapeHtml(product.name)}</a></h3>
         ${descHtml}
         ${industryTagsHtml}
         <div class="product-footer">
-          <button type="button" class="quote-trigger" aria-haspopup="dialog" data-quote-id="${product.id}">Ver ficha y cotizar →</button>
+          <a id="product-quote-${product.id}" href="${productPath(product)}" class="quote-trigger" data-quote-id="${product.id}">Ver ficha y cotizar →</a>
         </div>
       </div>
     </article>
@@ -573,27 +525,25 @@ function renderPagination(page: number, pages: number): void {
     return;
   }
 
-  const previous = getById<HTMLButtonElement>('previousPage');
-  const next = getById<HTMLButtonElement>('nextPage');
-  previous.dataset.page = String(page - 1);
-  previous.disabled = page === 1;
-  next.dataset.page = String(page + 1);
-  next.disabled = page === pages;
-
-  // Always keep the first and last page reachable.
-  const numbers: string[] = [];
-  const center = Math.min(Math.max(page, 3), pages - 2);
-  for (let n = 1; n <= pages; n++) {
-    if (pages > 7 && n !== 1 && n !== pages && Math.abs(n - center) > 1) {
-      if (Math.abs(n - center) === 2) numbers.push('<span aria-hidden="true">…</span>');
-      continue;
+  const href = (n: number) => {
+    const url = catalogUrl(new URL(location.href), snapshot, state, n);
+    return url.pathname + url.search + url.hash;
+  };
+  function shortcut(id: string, n: number) {
+    const link = getById<HTMLAnchorElement>(id);
+    link.dataset.page = String(n);
+    if (n < 1 || n > pages) {
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+    } else {
+      link.href = href(n);
+      link.removeAttribute('aria-disabled');
     }
-    numbers.push(`<button type="button" data-page="${n}" aria-label="Página ${n}"
-      ${n === page ? 'aria-current="page"' : ''}>${n}</button>`);
+    return link.cloneNode(true) as HTMLAnchorElement;
   }
-  nav.innerHTML = numbers.join('');
-  const before = previous.cloneNode(true) as HTMLButtonElement;
-  const after = next.cloneNode(true) as HTMLButtonElement;
+  nav.innerHTML = pageLinks(page, pages, href);
+  const before = shortcut('previousPage', page - 1);
+  const after = shortcut('nextPage', page + 1);
   before.removeAttribute('id');
   after.removeAttribute('id');
   nav.prepend(before);
@@ -604,12 +554,14 @@ type HistoryMode = 'push' | 'restore' | 'search';
 
 function syncUrl(page: number, mode: HistoryMode): void {
   if (!catalogReady) return;
-  const url = catalogUrl(new URL(window.location.href), snapshot, state, page, activeProduct);
+  const url = catalogUrl(new URL(window.location.href), snapshot, state, page);
   const replace = mode === 'restore' || (mode === 'search' && editingSearch);
   editingSearch = mode === 'search';
+  renderedRoute = url.pathname + url.search;
+  updatePresentation(url, page);
   if (url.href === window.location.href) return;
   if (replace) history.replaceState(history.state, '', url);
-  else history.pushState(null, '', url);
+  else pushEntry(url);
 }
 
 // UI changes start at page one unless a page button or a history entry requests another page.
@@ -619,12 +571,9 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
   const list = getFilteredProducts();
   const pages = Math.ceil(list.length / PRODUCTS_PER_PAGE);
   const page = Math.max(1, Math.min(requestedPage, pages));
-  currentPage = page;
   const start = (page - 1) * PRODUCTS_PER_PAGE;
   const visible = list.slice(start, start + PRODUCTS_PER_PAGE);
-  getById('resultsCount').innerHTML = pages > 1
-    ? `Mostrando <strong>${start + 1}–${start + visible.length}</strong> de ${list.length} instrumentos`
-    : `<strong>${list.length}</strong> ${list.length === 1 ? 'instrumento' : 'instrumentos'}`;
+  getById('resultsCount').innerHTML = resultsCount(list.length, start);
   syncUrl(page, mode);
   renderPagination(page, pages);
   renderChips();
@@ -666,13 +615,6 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
       refreshAll();
     });
   });
-
-  queryAll<HTMLButtonElement>('[data-quote-id]', grid).forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const product = snapshot.products.find((item) => item.id === Number(btn.dataset.quoteId));
-      if (product) openQuoteModal(product, btn);
-    });
-  });
 }
 
 function resetAll(): void {
@@ -690,15 +632,24 @@ function refreshAll(page = 1, mode: HistoryMode = 'push'): void {
 }
 
 function restoreFromUrl(): void {
-  const { filters, page, product } = readCatalogUrl(new URLSearchParams(window.location.search), snapshot);
-  state = filters;
-  activeProduct = product;
-  refreshAll(page, 'restore');
-  if (product) {
-    openQuoteModal(product, undefined, false);
-  } else {
-    closeQuoteModal(false);
+  const params = new URLSearchParams(location.search);
+  const path = location.pathname.replace(/\/$/, '');
+  if (path.startsWith('/catalogo/')) {
+    const category = snapshot.categories.find(c => catalogPath(c) === path);
+    if (!category) {
+      showErrorState(new Error('Categoría no encontrada.'));
+      renderedRoute = undefined;
+      return;
+    }
+    params.set('cat', category.slug);
   }
+  const { filters, page, product } = readCatalogUrl(params, snapshot);
+  state = filters;
+  if (product) {
+    location.replace(productPath(product));
+    return;
+  }
+  refreshAll(page, 'restore');
 }
 
 function showErrorState(error: unknown): void {
@@ -715,15 +666,22 @@ function showErrorState(error: unknown): void {
   getById('errorState').hidden = false;
 }
 
-async function loadCatalog(usePreload: boolean): Promise<void> {
-  renderSkeletonGrid();
+async function loadCatalog(): Promise<void> {
+  if (!catalogReady && !getById('productsGrid').childElementCount) renderSkeletonGrid();
 
   try {
-    snapshot = await fetchLiveCatalog(usePreload);
-    rebuildCategoryLookups();
-    catalogReady = true;
-    restoreFromUrl();
+    const next = await fetchLiveCatalog();
+    if (document.body.dataset.page !== 'catalog') return;
+    if (snapshot !== next) {
+      snapshot = next;
+      rebuildCategoryLookups();
+      catalogReady = true;
+      renderedRoute = undefined;
+    }
+    if (renderedRoute !== location.pathname + location.search) restoreFromUrl();
+    else updatePresentation(new URL(location.href), Number(new URLSearchParams(location.search).get('page') ?? 1));
   } catch (error) {
+    if (document.body.dataset.page !== 'catalog') return;
     console.error('Error loading live catalog:', error);
     showErrorState(error);
   }
@@ -737,12 +695,14 @@ function closeFilterMobile(): void {
 function wireEvents(): void {
   for (const id of ['pagination', 'pageShortcuts']) {
     getById(id).addEventListener('click', (event) => {
-      if (!(event.target instanceof HTMLButtonElement) || !event.target.dataset.page) return;
+      if (!(event.target instanceof HTMLAnchorElement) || !event.target.dataset.page || !plainClick(event)) return;
+      event.preventDefault();
+      if (!event.target.hasAttribute('href')) return;
       if (event.target.hasAttribute('aria-current')) return;
       renderProducts(Number(event.target.dataset.page));
       if (id === 'pagination') {
         focusResults('productsGrid');
-      } else if (event.target.disabled) {
+      } else if (!event.target.hasAttribute('href')) {
         getById('resultsCount').focus({ preventScroll: true });
       }
     });
@@ -750,10 +710,6 @@ function wireEvents(): void {
 
   const searchInput = getById<HTMLInputElement>('searchInput');
   const sortSelect = getById<HTMLSelectElement>('sortSelect');
-
-  window.addEventListener('popstate', () => {
-    if (catalogReady) restoreFromUrl();
-  });
 
   // Group a continuous search edit into one Back step.
   searchInput.addEventListener('input', () => {
@@ -773,14 +729,9 @@ function wireEvents(): void {
   getById('resetAllBtn').addEventListener('click', resetAll);
   getById('emptyResetBtn').addEventListener('click', resetAll);
   getById('retryLoadBtn').addEventListener('click', () => {
-    void loadCatalog(false);
+    void loadCatalog();
   });
 
-  getById('closeQuoteModal').addEventListener('click', () => closeQuoteModal());
-  const backdrop = getById('quoteModalBackdrop');
-  backdrop.addEventListener('click', (event) => {
-    if (event.target === backdrop) closeQuoteModal();
-  });
   const filterRail = getById('filterRail');
   const openFilterBtn = getById<HTMLButtonElement>('openFilterMobile');
 
@@ -792,16 +743,19 @@ function wireEvents(): void {
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-      closeQuoteModal();
       closeFilterMobile();
     }
   });
 }
 
-function bootstrap(): void {
-  initHeader();
-  wireEvents();
-  void loadCatalog(true);
-}
+let initialized = false;
+let renderedRoute: string | undefined;
 
-bootstrap();
+export function showCatalog() {
+  if (!initialized) {
+    wireEvents();
+    initialized = true;
+  }
+  closeFilterMobile();
+  return loadCatalog();
+}

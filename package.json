@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test:ui": "playwright test",
     "test:audit": "playwright test tests/audit.spec.ts",
-    "deploy:dev": "npm run build -- --mode workers && wrangler deploy"
+    "deploy:staging": "npm run build -- --mode staging && wrangler deploy --env staging",
+    "deploy:production": "npm run build -- --mode workers && wrangler deploy"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

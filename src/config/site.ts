@@ -22,7 +22,8 @@ export const CATEGORY_SHORT_LABELS: Record<CategoryId, string> = {
 };
 
 export const CATALOG_IMAGE_BASE_URL =
-  import.meta.env.VITE_IMAGE_BASE_URL?.trim() || 'https://images.celex.com.ar';
+  import.meta.env.VITE_IMAGE_BASE_URL?.trim() ||
+  (import.meta.env.DEV ? 'https://staging.celex.com.ar/api/images' : 'https://images.celex.com.ar');
 
 const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 export const API_CONFIG = { baseUrl: rawBaseUrl } as const;

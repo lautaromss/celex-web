@@ -1,7 +1,7 @@
+import { productPath } from '../catalog/productPath';
 import { industrySlugs } from '../../config/industryLinks';
 import '../../styles/home.css';
-import { initHeader } from '../../components/header';
-import { fetchFeaturedProducts, homepageIndustries } from '../../api/liveCatalogApi';
+import { CACHE_MS, fetchFeaturedProducts, homepageIndustries } from '../../api/liveCatalogApi';
 import { buildMailtoUrl, buildWhatsAppUrl } from '../../utils/contact';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 
@@ -69,8 +69,7 @@ function renderFeaturedCard(product: FeaturedProduct): string {
   const modelLabel = product.sku && !product.name.includes(product.sku)
     ? `${product.sku} ${product.name}`
     : product.name;
-  const productKey = product.slug || product.sku || String(product.id);
-  const productHref = `./catalogo.html?product=${encodeURIComponent(productKey)}`;
+  const productHref = productPath(product);
   const image = product.imageUrl
     ? `<img src="${escapeHtml(product.imageUrl)}" alt="${escapeHtml(product.imageAlt)}" loading="lazy" />`
     : '<span>Imagen no disponible</span>';
@@ -119,6 +118,7 @@ async function initFeaturedProducts(
       });
     });
   } catch (error) {
+    refreshAt = 0;
     console.error('Error loading featured products:', error);
     grid.innerHTML = `<div class="products-status">No pudimos cargar los productos destacados. Intentá recargar la página o explorá el catálogo completo.</div>`;
   }
@@ -137,13 +137,17 @@ async function orderSectors() {
   grid.append(...cards.sort((a, b) => rank(a) - rank(b)));
 }
 
-function bootstrap(): void {
+let inquiry: ReturnType<typeof initContactInquiryContext> | undefined;
+let refreshAt = 0;
+
+export function showHome() {
+  if (!inquiry) {
+    initHeroSlider();
+    inquiry = initContactInquiryContext();
+  }
+  if (Date.now() < refreshAt) return;
+  refreshAt = Date.now() + CACHE_MS;
   // Retain the static cards in their original order if the API is offline.
   void orderSectors().catch(() => {});
-  initHeader();
-  initHeroSlider();
-  const { selectProductInquiry } = initContactInquiryContext();
-  void initFeaturedProducts(selectProductInquiry);
+  void initFeaturedProducts(inquiry.selectProductInquiry);
 }
-
-bootstrap();

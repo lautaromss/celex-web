@@ -3,6 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    // Start the existing featured request while the entry module downloads.
+    window.__CELEX_FEATURED__ = fetch(__CELEX_API_BASE_URL__ + '/api/products?featured=true', {
+      credentials: 'omit'
+    });
+    window.__CELEX_FEATURED__.catch(function () {});
+  </script>
+  <link rel="canonical" href="https://www.celex.com.ar/" />
+  <meta property="og:url" content="https://www.celex.com.ar/" />
   <title>Celex Group S.R.L. — Instrumentos de Medición y Óptica · Desde 1970</title>
   <meta name="description" content="Desde 1970, Celex Group S.R.L. importa y distribuye al por mayor instrumentos de medición y óptica de marcas líderes para industrias, laboratorios y comercios en Argentina." />
   <meta property="og:type" content="website" />
@@ -10,15 +19,15 @@
   <meta property="og:site_name" content="Celex Group S.R.L." />
   <meta property="og:title" content="Celex Group S.R.L. — Instrumentos de Medición y Óptica" />
   <meta property="og:description" content="Importación directa y distribución mayorista de instrumentos de medición, meteorología y óptica desde 1970. Showroom en CABA y envíos a todo el país." />
-  <meta property="og:image" content="https://celex.com.ar/assets/showroom-optica.jpg" />
+  <meta property="og:image" content="https://www.celex.com.ar/assets/showroom-optica.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WholesaleStore",
       "name": "Celex Group S.R.L.",
-      "url": "https://celex.com.ar",
-      "image": "https://celex.com.ar/assets/showroom-optica.jpg",
+      "url": "https://www.celex.com.ar",
+      "image": "https://www.celex.com.ar/assets/showroom-optica.jpg",
       "foundingDate": "1970",
       "telephone": ["+54-11-4585-9012", "+54-11-2124-0262"],
       "email": "info@celex.com.ar",
@@ -44,16 +53,17 @@
       ]
     }
   </script>
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
 </head>
-<body>
+<body data-page="home">
 
   <!-- site-header -->
 
   <main>
+    <div id="homeView">
     <!-- CLASSICAL BIG-IMAGE BANNER HERO -->
     <section class="hero-banner" aria-label="Presentación Celex Group S.R.L.">
       <div class="hero-scene active" data-scene="0">
@@ -62,7 +72,7 @@
              sizes="100vw" fetchpriority="high" alt="Showroom Celex Group S.R.L. con vitrinas iluminadas de instrumentos de medición y meteorología TFA Germany" />
       </div>
       <div class="hero-scene" data-scene="1">
-        <img src="./assets/showroom-telescopios.jpg" alt="Showroom Celex Group S.R.L. sector de óptica, telescopios Copérnico y barómetros analógicos" />
+        <img fetchpriority="low" src="./assets/showroom-telescopios.jpg" alt="Showroom Celex Group S.R.L. sector de óptica, telescopios Copérnico y barómetros analógicos" />
       </div>
 
       <div class="container banner-inner">
@@ -74,7 +84,7 @@
               Importación directa y distribución mayorista de marcas líderes a laboratorios, industrias y distribuidores
             </p>
             <div class="banner-actions">
-              <a href="./catalogo.html" class="btn btn-amber">Explorar catálogo completo →</a>
+              <a href="/catalogo" class="btn btn-amber">Explorar catálogo completo →</a>
               <a href="#contacto" class="btn btn-outline-light">Hablar con un asesor</a>
             </div>
           </div>
@@ -86,7 +96,7 @@
               Lupas técnicas e iluminadas LED, telescopios, binoculares, barómetros, termohigrómetros y dataloggers con stock permanente y asesoramiento técnico.
             </p>
             <div class="banner-actions">
-              <a href="./catalogo.html" class="btn btn-amber">Explorar catálogo completo →</a>
+              <a href="/catalogo" class="btn btn-amber">Explorar catálogo completo →</a>
               <a href="#contacto" class="btn btn-outline-light">Hablar con un asesor</a>
             </div>
           </div>
@@ -133,40 +143,40 @@
           <h2 class="section-title">Marcas que representamos</h2>
         </div>
         <div class="brands-grid">
-          <a href="./catalogo.html?brand=tfa-germany" class="brand-cell">
-            <div class="brand-logo-box"><img src="./assets/brands-trimmed/tfa.png" alt="TFA Germany" /></div>
+          <a href="/catalogo?brand=tfa-germany" class="brand-cell">
+            <div class="brand-logo-box"><img loading="lazy" decoding="async" src="./assets/brands-trimmed/tfa.png" alt="TFA Germany" /></div>
             <div class="brand-meta">
               <span class="brand-role">Medición de Precisión</span>
               <p class="brand-spec">Termómetros, higrómetros, dataloggers y meteorología TFA Dostmann.</p>
               <span class="brand-go">Ver productos →</span>
             </div>
           </a>
-          <a href="./catalogo.html?brand=luft-germany" class="brand-cell">
-            <div class="brand-logo-box"><img src="./assets/brands-trimmed/luft.png" alt="Luft Germany" /></div>
+          <a href="/catalogo?brand=luft-germany" class="brand-cell">
+            <div class="brand-logo-box"><img loading="lazy" decoding="async" src="./assets/brands-trimmed/luft.png" alt="Luft Germany" /></div>
             <div class="brand-meta">
               <span class="brand-role">Control Ambiental</span>
               <p class="brand-spec">Anemómetros, termocuplas, termohigrómetros y dataloggers.</p>
               <span class="brand-go">Ver productos →</span>
             </div>
           </a>
-          <a href="./catalogo.html?brand=galileo-italy" class="brand-cell">
-            <div class="brand-logo-box"><img src="./assets/brands-trimmed/galileo.png" alt="Galileo Italy" /></div>
+          <a href="/catalogo?brand=galileo-italy" class="brand-cell">
+            <div class="brand-logo-box"><img loading="lazy" decoding="async" src="./assets/brands-trimmed/galileo.png" alt="Galileo Italy" /></div>
             <div class="brand-meta">
               <span class="brand-role">Óptica de Aumento</span>
               <p class="brand-spec">Lupas técnicas de mano, escritorio, cuentahílos e iluminadas LED.</p>
               <span class="brand-go">Ver productos →</span>
             </div>
           </a>
-          <a href="./catalogo.html?brand=torricelli-italy" class="brand-cell">
-            <div class="brand-logo-box"><img src="./assets/brands-trimmed/torricelli.png" alt="Torricelli Italy" /></div>
+          <a href="/catalogo?brand=torricelli-italy" class="brand-cell">
+            <div class="brand-logo-box"><img loading="lazy" decoding="async" src="./assets/brands-trimmed/torricelli.png" alt="Torricelli Italy" /></div>
             <div class="brand-meta">
               <span class="brand-role">Meteorología</span>
               <p class="brand-spec">Barómetros, estaciones meteorológicas e instrumentos climáticos.</p>
               <span class="brand-go">Ver productos →</span>
             </div>
           </a>
-          <a href="./catalogo.html?brand=copernico-europa" class="brand-cell">
-            <div class="brand-logo-box"><img src="./assets/brands-trimmed/copernico.png" alt="Copérnico Europa" /></div>
+          <a href="/catalogo?brand=copernico-europa" class="brand-cell">
+            <div class="brand-logo-box"><img loading="lazy" decoding="async" src="./assets/brands-trimmed/copernico.png" alt="Copérnico Europa" /></div>
             <div class="brand-meta">
               <span class="brand-role">Telescopios</span>
               <p class="brand-spec">Telescopios refractores, reflectores y accesorios ópticos.</p>
@@ -184,7 +194,7 @@
           <h2 class="section-title">Productos destacados</h2>
           <div class="featured-actions">
             <a href="{{cataloguePdf}}" class="btn btn-outline"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Descargar catálogo PDF</a>
-            <a href="./catalogo.html" class="btn btn-primary featured-cta">Ver catálogo completo →</a>
+            <a href="/catalogo" class="btn btn-primary featured-cta">Ver catálogo completo →</a>
           </div>
         </div>
 
@@ -203,7 +213,7 @@
         </div>
 
         <div class="sector-grid" aria-label="Industrias atendidas por Celex">
-          <a href="./catalogo.html?industry=Laboratorio%20y%20qu%C3%ADmica" class="sector-card">
+          <a href="/catalogo?industry=Laboratorio%20y%20qu%C3%ADmica" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -219,7 +229,7 @@
             <p class="sector-apps">Dataloggers USB, termohigrómetros, microscopios, cronómetros y temporizadores.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Petr%C3%B3leo%2C%20gas%20y%20miner%C3%ADa" class="sector-card">
+          <a href="/catalogo?industry=Petr%C3%B3leo%2C%20gas%20y%20miner%C3%ADa" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -235,7 +245,7 @@
             <p class="sector-apps">Termocuplas doble entrada, anemómetros, estaciones climáticas, brújulas y lupas de inspección.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Alimentos%20y%20refrigeraci%C3%B3n" class="sector-card">
+          <a href="/catalogo?industry=Alimentos%20y%20refrigeraci%C3%B3n" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -251,7 +261,7 @@
             <p class="sector-apps">Termómetros digitales de sonda cableada, registradores continuos y sensores remotos.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Agroindustria" class="sector-card">
+          <a href="/catalogo?industry=Agroindustria" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -267,7 +277,7 @@
             <p class="sector-apps">Estaciones meteorológicas, barómetros, medidores de humedad de materiales y anemómetros.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Farmac%C3%A9utica%20y%20veterinaria" class="sector-card">
+          <a href="/catalogo?industry=Farmac%C3%A9utica%20y%20veterinaria" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -283,7 +293,7 @@
             <p class="sector-apps">KlimaLogg Pro, monitores de CO₂, termómetros de precisión y lupas iluminadas.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Transporte%20y%20log%C3%ADstica" class="sector-card">
+          <a href="/catalogo?industry=Transporte%20y%20log%C3%ADstica" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -299,7 +309,7 @@
             <p class="sector-apps">Monitoreo térmico en cámaras, depósitos logísticos y verificación ambiental continua.</p>
           </a>
 
-          <a href="./catalogo.html?industry=%C3%93pticas" class="sector-card">
+          <a href="/catalogo?industry=%C3%93pticas" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -315,7 +325,7 @@
             <p class="sector-apps">Lupas Galileo de mano, escritorio e iluminadas LED, telescopios Copérnico y binoculares.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Ferreter%C3%ADa%20industrial" class="sector-card">
+          <a href="/catalogo?industry=Ferreter%C3%ADa%20industrial" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -331,7 +341,7 @@
             <p class="sector-apps">Termómetros digitales, medidores de humedad, anemómetros, termocuplas y cronómetros.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Librer%C3%ADas" class="sector-card">
+          <a href="/catalogo?industry=Librer%C3%ADas" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -347,7 +357,7 @@
             <p class="sector-apps">Lupas técnicas y escolares, brújulas, microscopios educativos y telescopios.</p>
           </a>
 
-          <a href="./catalogo.html?industry=Regalos%20empresariales" class="sector-card">
+          <a href="/catalogo?industry=Regalos%20empresariales" class="sector-card">
             <div class="sector-card-top">
               <span class="sector-icon" aria-hidden="true">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -407,11 +417,12 @@
       </div>
     </section>
 
+    </div>
     <!-- site-contact -->
   </main>
 
   <!-- site-footer -->
 
-  <script type="module" src="/src/pages/home/main.ts"></script>
+  <script type="module" src="/src/pages/home/entry.ts"></script>
 </body>
 </html>
