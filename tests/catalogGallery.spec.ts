@@ -1,6 +1,23 @@
 import { expect, test } from '@playwright/test';
 import { createMockCatalogPayload, mockCatalogApi } from './fixtures/catalogMock';
 
+test('catalog uses the CDN for R2 keys and previous uploads, preserving external images', async ({ page }) => {
+  const { products } = createMockCatalogPayload();
+  const cdn = 'https://images.celex.com.ar';
+  const legacy = 'https://pub-29851300e9324ee98cc150048ee23ec7.r2.dev';
+  const external = legacy + '.example.org/external.png';
+  products[0]!.images[0]!.url = 'products/relative.png';
+  products[1]!.images[0]!.url = legacy + '/products/old.png?v=2';
+  products[2]!.images[0]!.url = external;
+  await mockCatalogApi(page, { products });
+  await page.route('https://**/*.png*', route => route.fulfill({ path: 'public/assets/products/13-300x300.png' }));
+  await page.goto('/catalogo.html');
+  const cover = (id: number) => page.locator(`.product-card:has([data-quote-id="${id}"]) img`);
+  await expect(cover(1)).toHaveAttribute('src', cdn + '/products/relative.png');
+  await expect(cover(2)).toHaveAttribute('src', cdn + '/products/old.png?v=2');
+  await expect(cover(3)).toHaveAttribute('src', external);
+});
+
 for (const width of [1280, 375]) {
   test(
     'public photo gallery opens on the cover and follows saved order at ' + width,

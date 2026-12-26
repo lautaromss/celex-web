@@ -67,10 +67,19 @@ Open **Catálogo PDF** in the signed-in admin panel to check publication status,
 
 The backend's named `remote` development environment omits the private PDF binding, so it may return 503 even when product editing works. Use `npm run test:ui -- tests/cataloguePdf.spec.ts` to exercise the controls with mocked API responses and no live publication.
 
-## Cloudflare development deployment
+## Cloudflare staging
 
-Run `npm ci` and `npm run deploy:dev` with Wrangler authenticated to the Celupamedicion account.
-This builds with `.env.workers` and publishes `dist` to https://celex-web.celupamedicion.workers.dev.
-The catalog calls https://celex-api.celupamedicion.workers.dev directly. The deployed API Worker
-uses the Wrangler secret `CORS_ORIGIN` set to the exact frontend origin without a trailing slash.
-Before publishing the panel, deploy the authenticated API and configure its Better Auth URL, secret and trusted frontend origin. For a same-origin deployment, route `/api/*` to the API Worker and leave `VITE_API_BASE_URL` empty. For separate origins use credentialed CORS and check browser cookie policies. Do not put secrets in Vite variables.
+The `celex-web` Worker serves [staging.celex.com.ar](https://staging.celex.com.ar).
+The `celex-api` route takes precedence for `/api/*` on that host. The standalone
+`celex-web.celupamedicion.workers.dev` preview does not have this API route.
+
+1. Deploy the matching API configuration from `celex-api` with `pnpm run deploy`.
+2. Run `npm ci` and `npm run deploy:dev` here with Wrangler authenticated to the same account.
+   The build reads `.env.workers`. Keep `VITE_API_BASE_URL` empty for same-origin requests,
+   including sign-in and PDF downloads. Vite variables are public and require a rebuild.
+3. Verify [API health](https://staging.celex.com.ar/api/health), catalog images and admin login.
+   The staging Worker uses the shared D1 database. Admin changes persist.
+
+The public `imagenes-productos` bucket is connected to `images.celex.com.ar`.
+Relative keys and links saved with the previous bucket hostname use the CDN.
+External image URLs stay on their original hosts.

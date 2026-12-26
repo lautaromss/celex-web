@@ -1,6 +1,6 @@
 import { byPosition, catalogOrder } from '../config/catalogOrder';
 import { categoryPath } from '../config/catalogFilters';
-import { CATALOG_IMAGE_BASE_URL } from '../config/site';
+import { API_CONFIG, CATALOG_IMAGE_BASE_URL } from '../config/site';
 import type {
   ApiBrand,
   ApiCategory,
@@ -20,10 +20,6 @@ const EXCLUDED_INDUSTRY_SLUGS = new Set(['ingresos']);
 // Public pages must not request drafts when an administrator is signed in.
 function publicFetch(url: string, options?: RequestInit) {
   return fetch(url, { ...options, credentials: 'omit' });
-}
-
-function getApiBase(): string {
-  return (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 }
 
 async function parseJsonResponse<T>(
@@ -63,10 +59,16 @@ function catalogImages(product: ApiProduct): CatalogImage[] {
     });
 }
 
+// Older uploads were saved as absolute URLs in D1. Only remap our own bucket.
+const legacyImageOrigin = 'https://pub-29851300e9324ee98cc150048ee23ec7.r2.dev';
+
 export function resolveImageUrl(url: string | undefined): string | null {
   if (!url?.trim()) return null;
   try {
-    const image = new URL(url, CATALOG_IMAGE_BASE_URL);
+    const ref = url.trim();
+    const image = ref.startsWith(legacyImageOrigin + '/')
+      ? new URL(CATALOG_IMAGE_BASE_URL.replace(/\/+$/, '') + ref.slice(legacyImageOrigin.length))
+      : new URL(ref, CATALOG_IMAGE_BASE_URL);
     return image.protocol === 'https:' || image.protocol === 'http:' ? image.href : null;
   } catch {
     return null;
@@ -114,7 +116,7 @@ function buildCategoryHelpers(categories: ApiCategory[]): {
 }
 
 export async function homepageIndustries() {
-  return (await fetchDictionary<ApiIndustry>(getApiBase(), 'industries', 'industrias'))
+  return (await fetchDictionary<ApiIndustry>(API_CONFIG.baseUrl, 'industries', 'industrias'))
     .filter(i => !EXCLUDED_INDUSTRY_SLUGS.has(i.slug)).sort(byPosition);
 }
 
@@ -124,7 +126,7 @@ function categoryLabel(order: ReturnType<typeof catalogOrder>, ids: number[]) {
 }
 
 export async function fetchFeaturedProducts() {
-  const base = getApiBase();
+  const base = API_CONFIG.baseUrl;
   const [products, categories] = await Promise.all([
     parseJsonResponse<ApiProduct[]>(publicFetch(`${base}/api/products?featured=true`), 'destacados'),
     fetchDictionary<ApiCategory>(base, 'categories', 'categorías', publicFetch(`${base}/api/categories?limit=100`))
@@ -154,7 +156,7 @@ export async function fetchLiveCatalog(usePreload = true): Promise<LiveCatalogSn
     delete window.__CELEX_CATALOG_PRELOAD__;
   }
 
-  const base = getApiBase();
+  const base = API_CONFIG.baseUrl;
   const headers = { Accept: 'application/json' };
 
   const productsPromise =
