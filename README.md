@@ -102,4 +102,4 @@ Install with `npm ci` and deploy the matching API first. Vite reads `.env.stagin
 
 Only [staging](https://staging.celex.com.ar) is routed. Its API route serves images from the staging bucket under `/api/images/`. Check [API health](https://staging.celex.com.ar/api/health), the PDF and a direct product visit after a change. Local Vite development defaults to the staging image host.
 
-The production Worker has no routes before the WordPress cutover. Keep it that way until launch. Production images use `images.celex.com.ar`. A deployment never copies a database, images or secrets between environments.
+Before the WordPress cutover, production runs at https://celex-web.celupamedicion.workers.dev with no custom routes. This host forwards /api/ requests through the API service binding. Keep it that way until launch. Production images use `images.celex.com.ar`. A deployment never copies a database, images or secrets between environments.

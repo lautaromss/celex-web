@@ -175,6 +175,10 @@ async function catalogResponse(url: URL, env: Env) {
 }
 
 async function serve(request: Request, env: Env, url: URL) {
+  // The workers.dev host has no zone route for the same-origin API.
+  if (url.hostname === 'celex-web.celupamedicion.workers.dev' && url.pathname.startsWith('/api/')) {
+    return env.API.fetch(request);
+  }
   const moved = redirect(url);
   if (moved) return moved;
   const path = url.pathname;

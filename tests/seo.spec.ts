@@ -82,3 +82,20 @@ test('category pages expose links before JS and hydrate without refetching produ
   await expect(page).toHaveTitle(/Página 2/);
   expect(calls).toEqual([]);
 });
+
+test('production Worker URL forwards same-origin API requests intact', async () => {
+  const request = new Request('https://celex-web.celupamedicion.workers.dev/api/auth/test?x=1', {
+    method: 'POST', headers: { cookie: 'session=test' }, body: 'payload',
+  });
+  const response = await worker.fetch(request, {
+    IMAGE_BASE_URL: '',
+    ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+    API: { fetch: async req => {
+      expect(req).toBe(request);
+      return new Response(await req.text(), { headers: { 'Set-Cookie': 'session=new' } });
+    } },
+  });
+  expect(await response.text()).toBe('payload');
+  expect(response.headers.get('set-cookie')).toBe('session=new');
+  expect(response.headers.get('x-robots-tag')).toBe('noindex');
+});
