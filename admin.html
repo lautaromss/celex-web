@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Panel de Administración — Celex Group S.R.L.</title>
   <meta name="description" content="Panel de administración de Celex Group S.R.L. para gestionar productos, subcategorías, industrias y marcas del catálogo mayorista." />
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -15,7 +15,7 @@
 
   <main class="login-page" id="loginPage">
     <section class="login-card" aria-labelledby="loginTitle">
-      <img src="./assets/celex-logo.jpeg" width="150" alt="Celex Group S.R.L." />
+      <img src="/assets/celex-logo.jpeg" width="150" alt="Celex Group S.R.L." />
       <p class="topbar-kicker">Administración del catálogo</p>
       <h1 id="loginTitle">Iniciar sesión</h1>
       <p id="authMessage" role="status">Verificando sesión…</p>
@@ -31,7 +31,7 @@
         <button class="btn btn-primary" type="submit" id="loginBtn">Iniciar sesión</button>
       </form>
       <button id="retrySession" class="btn btn-outline" type="button" hidden>Reintentar</button>
-      <a href="./catalogo.html">← Volver al catálogo</a>
+      <a href="/catalogo">← Volver al catálogo</a>
     </section>
   </main>
   <div id="workspace" hidden>
@@ -50,7 +50,7 @@
     <aside class="admin-rail" id="adminRail" aria-label="Navegación de administración">
       <div class="rail-brand">
         <div class="rail-brand-top">
-          <img src="./assets/celex-logo.jpeg" alt="Celex Group S.R.L." />
+          <img src="/assets/celex-logo.jpeg" alt="Celex Group S.R.L." />
           <button type="button" class="rail-close" id="closeRailBtn" aria-label="Cerrar menú">✕</button>
         </div>
         <span class="rail-badge"><i></i>Panel de Administración</span>
@@ -80,8 +80,8 @@
       </nav>
 
       <div class="rail-footer">
-        <a href="./catalogo.html" class="rail-link"><span>Ver catálogo público</span><span>→</span></a>
-        <a href="./index.html" class="rail-link"><span>Ver página principal</span><span>→</span></a>
+        <a href="/catalogo" class="rail-link"><span>Ver catálogo público</span><span>→</span></a>
+        <a href="/" class="rail-link"><span>Ver página principal</span><span>→</span></a>
         <button type="button" class="rail-action" id="changePasswordBtn">Cambiar contraseña</button>
         <button type="button" class="rail-logout" id="logoutBtn">Cerrar sesión</button>
       </div>
