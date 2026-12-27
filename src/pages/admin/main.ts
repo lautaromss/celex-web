@@ -209,14 +209,20 @@ function liveProductUrl(product: Product): string | null {
 }
 
 function productStatusBadges(product: Product): string {
-  const badges: string[] = [];
-  if (!product.published) badges.push('<span class="draft-label">Borrador</span>');
-  if (product.featured) {
-    badges.push(
-      '<span class="featured-label"><span class="featured-star" aria-hidden="true">★</span> Destacado</span>',
-    );
-  }
-  return badges.length ? `<span class="prod-status-badges">${badges.join('')}</span>` : '';
+  const pubClass = product.published ? 'published-label' : 'draft-label';
+  const pubText = product.published ? 'Publicado' : 'Borrador';
+  const pubAria = product.published
+    ? `Publicado — mover ${product.name} a borrador`
+    : `Borrador — publicar ${product.name}`;
+  const featClass = product.featured ? 'featured-label' : 'featured-off-label';
+  const featText = product.featured
+    ? '<span class="featured-star" aria-hidden="true">★</span> Destacado'
+    : '<span class="featured-star-off" aria-hidden="true">☆</span> Destacar';
+  const featAria = product.featured
+    ? `Destacado — quitar ${product.name} de destacados`
+    : `Destacar ${product.name}`;
+
+  return `<span class="prod-status-badges"><button type="button" class="status-toggle ${pubClass}" aria-pressed="${product.published ? 'true' : 'false'}" aria-label="${escapeHtml(pubAria)}" title="${product.published ? 'Mover a borrador' : 'Publicar producto'}" data-toggle-published="${product.id}">${pubText}</button><button type="button" class="status-toggle ${featClass}" aria-pressed="${product.featured ? 'true' : 'false'}" aria-label="${escapeHtml(featAria)}" title="${product.featured ? 'Quitar de destacados' : 'Marcar como destacado'}" data-toggle-featured="${product.id}">${featText}</button></span>`;
 }
 
 function productLiveLinkHtml(product: Product): string {
@@ -304,6 +310,7 @@ function renderProducts(): void {
           <div class="row-actions">
             ${productLiveLinkHtml(p)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}">Duplicar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
         </td>
@@ -331,6 +338,7 @@ function renderProducts(): void {
             ${tools(p, i)}
             ${productLiveLinkHtml(p)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}">Duplicar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
         </article>
@@ -343,12 +351,68 @@ function renderProducts(): void {
     bindOrder(getById('productsTableBody'), 'products', reloadCatalog, showToast);
     bindOrder(getById('mobileProductsList'), 'products', reloadCatalog, showToast);
   }
+  queryAll<HTMLButtonElement>('[data-toggle-published]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      void toggleProductFlag(Number(btn.dataset.togglePublished), 'published', btn),
+    ),
+  );
+  queryAll<HTMLButtonElement>('[data-toggle-featured]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      void toggleProductFlag(Number(btn.dataset.toggleFeatured), 'featured', btn),
+    ),
+  );
   queryAll<HTMLButtonElement>('[data-edit-prod]').forEach((btn) =>
     btn.addEventListener('click', () => openProductDrawer(Number(btn.dataset.editProd))),
+  );
+  queryAll<HTMLButtonElement>('[data-dup-prod]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      openProductDrawer(null, { duplicateFromId: Number(btn.dataset.dupProd) }),
+    ),
   );
   queryAll<HTMLButtonElement>('[data-del-prod]').forEach((btn) =>
     btn.addEventListener('click', () => void deleteProduct(Number(btn.dataset.delProd))),
   );
+}
+
+async function toggleProductFlag(
+  id: number,
+  field: 'published' | 'featured',
+  button: HTMLButtonElement,
+): Promise<void> {
+  const product = db.products.find((item) => item.id === id);
+  if (!product || button.disabled) return;
+  const nextValue = !product[field];
+  button.disabled = true;
+  try {
+    await catalogApi.patchProduct(id, { [field]: nextValue });
+  } catch (error) {
+    button.disabled = false;
+    showToast(
+      'No se pudo actualizar',
+      getErrorMessage(error, 'Error al actualizar el estado del producto.'),
+    );
+    return;
+  }
+
+  try {
+    await reloadCatalog();
+  } catch {
+    button.disabled = false;
+    return;
+  }
+
+  const display = product.sku || product.name;
+  if (field === 'published') {
+    showToast(
+      nextValue ? 'Producto publicado' : 'Movido a borrador',
+      `${display} ${nextValue ? 'ya está visible en el catálogo público.' : 'se ocultó del catálogo público.'}`,
+    );
+  } else {
+    showToast(
+      nextValue ? 'Producto destacado' : 'Quitado de destacados',
+      `${display} ${nextValue ? 'se marcó como destacado.' : 'ya no figura como destacado.'}`,
+    );
+  }
 }
 
 async function deleteProduct(id: number): Promise<void> {
@@ -900,10 +964,22 @@ function hasInlineTaxonomyUnsavedChanges(): boolean {
   return false;
 }
 
-function openProductDrawer(productId: number | null = null): void {
+function openProductDrawer(
+  productId: number | null = null,
+  options: { duplicateFromId?: number } = {},
+): void {
+  const duplicateSource =
+    productId === null && options.duplicateFromId !== undefined
+      ? db.products.find((item) => item.id === options.duplicateFromId)
+      : undefined;
+  if (options.duplicateFromId !== undefined && !duplicateSource) return;
+
+  const existing =
+    productId !== null ? db.products.find((item) => item.id === productId) : undefined;
+  if (productId !== null && !existing) return;
+
   ui.editingProductId = productId;
   getById('formError').textContent = '';
-  const existing = db.products.find((item) => item.id === productId);
   getById<HTMLInputElement>('pPublished').checked = existing?.published ?? false;
   getById<HTMLInputElement>('pFeatured').checked = existing?.featured ?? false;
 
@@ -914,10 +990,9 @@ function openProductDrawer(productId: number | null = null): void {
   const pDescription = getById<HTMLTextAreaElement>('pDescription');
   const pCharacteristics = getById<HTMLTextAreaElement>('pCharacteristics');
 
-  if (productId !== null) {
-    if (!existing) return;
+  if (existing) {
     const p = existing;
-    getById('drawerKicker').textContent = `Editando · ${p.sku}`;
+    getById('drawerKicker').textContent = `Editando · ${p.sku || p.name}`;
     getById('drawerHeading').textContent = 'Modificar Producto';
     getById('saveProductBtn').textContent = 'Guardar Cambios';
     pName.value = p.name;
@@ -930,6 +1005,22 @@ function openProductDrawer(productId: number | null = null): void {
     ui.draftCategory = p.category ?? 'medicion';
     ui.draftSubcats = new Set(p.subcategories);
     ui.draftIndustries = new Set(p.industries);
+  } else if (duplicateSource) {
+    const source = duplicateSource;
+    const copyName = `${source.name} (copia)`;
+    getById('drawerKicker').textContent = `Duplicando · ${source.sku || source.name}`;
+    getById('drawerHeading').textContent = 'Duplicar Producto';
+    getById('saveProductBtn').textContent = 'Crear Producto';
+    pName.value = copyName;
+    pSlug.value = slugify(copyName);
+    productSlugManual = false;
+    pSku.value = '';
+    pBrand.value = source.brand;
+    pDescription.value = source.description;
+    pCharacteristics.value = source.characteristics || '';
+    ui.draftCategory = source.category ?? 'medicion';
+    ui.draftSubcats = new Set(source.subcategories);
+    ui.draftIndustries = new Set(source.industries);
   } else {
     getById('drawerKicker').textContent = 'Nuevo Producto';
     getById('drawerHeading').textContent = 'Cargar Nuevo Instrumento';
@@ -961,9 +1052,15 @@ function openProductDrawer(productId: number | null = null): void {
 
   syncProductSlugUI();
   productRichText.reset();
-  productGallery.reset(existing?.source.images ?? []);
+  if (duplicateSource) {
+    productGallery.reset(duplicateSource.source.images ?? [], { seed: true });
+  } else {
+    productGallery.reset(existing?.source.images ?? []);
+  }
   syncCategoryRadioUI();
-  taxonomy = hasFamilies(db.categories) ? productTaxonomy(db, existing) : undefined;
+  taxonomy = hasFamilies(db.categories)
+    ? productTaxonomy(db, existing, duplicateSource)
+    : undefined;
   getById('subcatLabel').hidden = !!taxonomy;
   getById('pSubcatsGrid').className = taxonomy ? 'taxonomy-picker' : 'multi-grid';
   if (taxonomy) taxonomy.render(ui.draftCategory);
@@ -1211,12 +1308,13 @@ function wireEvents(): void {
       });
       const input = { ...payload, images };
       save.textContent = 'Guardando…';
+      const display = sku ? `${sku} — ${name}` : name;
       if (existing) {
         await catalogApi.updateProduct(existing, input);
-        showToast('Producto actualizado', `${sku} — ${name} se guardó correctamente.`);
+        showToast('Producto actualizado', `${display} se guardó correctamente.`);
       } else {
         await catalogApi.createProduct(input);
-        showToast('Producto creado', `${sku} — ${name} se agregó al catálogo.`);
+        showToast('Producto creado', `${display} se agregó al catálogo.`);
       }
     } catch (error) {
       getById('formError').textContent = getErrorMessage(

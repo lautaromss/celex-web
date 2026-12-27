@@ -6,6 +6,7 @@ import { escapeHtml, getById } from '../../utils/dom';
 
 interface Entry {
   src: string;
+  altText: string;
   original?: ApiProductImage;
   file?: File;
   uploadedUrl?: string;
@@ -23,6 +24,7 @@ let original: ApiProductImage[] = [];
 let entries: Entry[] = [];
 let primary: Entry | undefined;
 let dragged: Entry | undefined;
+let seeded = false;
 
 function message(text = '', error = false) {
   status.textContent = text;
@@ -38,7 +40,11 @@ function changed() {
   return (
     entries.length !== original.length ||
     primary?.original !== cover ||
-    entries.some((entry, i) => entry.original !== original[i])
+    entries.some(
+      (entry, i) =>
+        entry.original !== original[i] ||
+        (entry.altText.trim() || null) !== (entry.original?.alt_text ?? null),
+    )
   );
 }
 
@@ -64,6 +70,7 @@ function render() {
         <span title="${escapeHtml(name)}">${escapeHtml(name)}</span>
         <label><input type="radio" name="primaryImage" aria-label="Imagen ${number} principal"
           ${primary === entry ? 'checked' : ''} /> ${primary === entry ? 'Principal' : 'Elegir principal'}</label>
+        <input type="text" class="gallery-alt-input" maxlength="500" placeholder="Texto alternativo (accesibilidad / SEO)" aria-label="Texto alternativo imagen ${number}" value="${escapeHtml(entry.altText)}" />
       </div>
       <div class="gallery-actions">
         <button type="button" data-move="-1" aria-label="Subir imagen ${number}" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -75,13 +82,18 @@ function render() {
     .join('');
 }
 
-function reset(images: ApiProductImage[]) {
+function reset(images: ApiProductImage[], options: { seed?: boolean } = {}) {
   entries.forEach(release);
   dragged = undefined;
+  seeded = Boolean(options.seed);
   picker.value = link.value = '';
   getById<HTMLDetailsElement>('imageLink').open = false;
   original = [...images].sort((a, b) => a.sort_position - b.sort_position);
-  entries = original.map((img) => ({ original: img, src: resolveImageUrl(img.url) ?? '' }));
+  entries = original.map((img) => ({
+    original: img,
+    src: resolveImageUrl(img.url) ?? '',
+    altText: img.alt_text ?? '',
+  }));
   primary = entries.find((item) => item.original?.is_primary) ?? entries[0];
   render();
 }
@@ -99,7 +111,7 @@ function addFiles(files: File[]) {
       return message(file.name + ' está vacío o supera los 5 MB.', true);
     }
   }
-  for (const file of files) entries.push({ file, src: URL.createObjectURL(file) });
+  for (const file of files) entries.push({ file, src: URL.createObjectURL(file), altText: '' });
   primary ??= entries[0];
   render();
 }
@@ -112,7 +124,7 @@ function addUrl() {
   if (entries.length >= limit) return message('El máximo es de 30 imágenes.', true);
   if (entries.some((entry) => (entry.uploadedUrl ?? entry.src) === src))
     return message('Esa imagen ya está en la lista.', true);
-  entries.push({ src });
+  entries.push({ src, altText: '' });
   primary ??= entries[0];
   link.value = '';
   render();
@@ -131,11 +143,38 @@ function move(from: number, to: number) {
   message('Imagen movida a la posición ' + (to + 1) + '.');
 }
 
+list.addEventListener('input', (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.classList.contains('gallery-alt-input')) {
+    return;
+  }
+  const index = Number(row(target)?.dataset.index);
+  const item = entries[index];
+  if (!item) return;
+  item.altText = target.value;
+  undo.hidden = !changed();
+  getById('formError').textContent = '';
+});
+
 list.addEventListener('change', (event) => {
-  const index = Number(row(event.target)?.dataset.index);
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || target.type !== 'radio') return;
+  const index = Number(row(target)?.dataset.index);
   primary = entries[index];
   render();
-  list.querySelector<HTMLInputElement>('input:checked')?.focus();
+  list.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
+});
+
+list.addEventListener('focusin', (event) => {
+  if (event.target instanceof Element && event.target.closest('.gallery-alt-input')) {
+    row(event.target)?.setAttribute('draggable', 'false');
+  }
+});
+
+list.addEventListener('focusout', (event) => {
+  if (event.target instanceof Element && event.target.closest('.gallery-alt-input')) {
+    row(event.target)?.setAttribute('draggable', 'true');
+  }
 });
 
 list.addEventListener('click', (event) => {
@@ -161,6 +200,15 @@ list.addEventListener('click', (event) => {
 });
 
 list.addEventListener('dragstart', (event) => {
+  if (
+    (event.target instanceof Element && event.target.closest('.gallery-alt-input')) ||
+    (document.activeElement instanceof Element &&
+      document.activeElement.closest('.gallery-alt-input'))
+  ) {
+    event.preventDefault();
+    dragged = undefined;
+    return;
+  }
   dragged = entries[Number(row(event.target)?.dataset.index)];
   if (dragged && event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move';
@@ -186,7 +234,7 @@ list.addEventListener('drop', (event) => {
 
 pick.addEventListener('click', () => picker.click());
 picker.addEventListener('change', () => addFiles(Array.from(picker.files ?? [])));
-undo.addEventListener('click', () => reset(original));
+undo.addEventListener('click', () => reset(original, { seed: seeded }));
 getById('addImageUrl').addEventListener('click', addUrl);
 link.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') {
@@ -234,7 +282,7 @@ async function resolve(
     addUrl();
     if (link.value.trim()) throw new Error(status.textContent ?? 'Revisá la URL.');
   }
-  if (!changed()) return undefined;
+  if (!changed() && !(seeded && entries.length > 0)) return undefined;
   const pending = entries.filter((item) => item.file && !item.uploadedUrl);
   // Keep successful uploads on their entries so a retry only sends the remaining files.
   for (const [i, item] of pending.entries()) {
@@ -256,7 +304,7 @@ async function resolve(
       sort_position: i,
       is_primary: entry === primary,
       name: entry.original?.name ?? null,
-      alt_text: entry.original?.alt_text ?? null,
+      alt_text: entry.altText.trim() || null,
     };
   });
 }

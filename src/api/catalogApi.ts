@@ -137,6 +137,8 @@ export const catalogApi = {
   reorder: (kind: 'categories' | 'industries' | 'products', parent: number | null, before: number[], after: number[]) =>
     api.patch('/admin/order', { kind, parent, before, after }),
   createProduct: (input: ProductInput) => api.post('/products', productBody(input)),
+  patchProduct: (id: number, body: { published?: boolean; featured?: boolean }) =>
+    api.patch('/products/' + id, body),
   async updateProduct(previous: Product, input: ProductInput) {
     const body = productBody(input, previous);
     if (Object.keys(body).length) await api.patch('/products/' + previous.id, body);
