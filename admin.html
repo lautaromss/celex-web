@@ -162,10 +162,28 @@
               <span class="filter-quick-label">Filtros rápidos</span>
               <label class="filter-toggle"><input type="checkbox" id="fFeatured" /> Solo destacados</label>
               <label class="filter-toggle"><input type="checkbox" id="fMissingImage" /> Sin imagen</label>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm filter-order-btn"
+                id="openOrderPickerBtn"
+                aria-expanded="false"
+                aria-controls="orderPickerBar"
+              ><span aria-hidden="true">⠿</span> Ordenar productos</button>
+            </div>
+            <div class="order-picker-bar" id="orderPickerBar" hidden>
+              <label for="orderSubcatSelect" class="order-picker-label">Subcategoría a ordenar</label>
+              <div class="order-picker-controls">
+                <select id="orderSubcatSelect" class="field-select" aria-label="Elegir subcategoría para ordenar"></select>
+                <button type="button" class="btn btn-outline btn-sm" id="closeOrderPickerBtn">Cerrar</button>
+              </div>
+              <p class="order-picker-empty" id="orderPickerEmpty" hidden>Todavía no hay subcategorías con al menos 2 productos para ordenar.</p>
             </div>
           </div>
 
-          <p class="order-note" id="orderHint" role="status"></p>
+          <div class="order-banner" id="orderBanner" data-order-state="idle">
+            <p class="order-note" id="orderHint" role="status"></p>
+            <div class="order-banner-actions" id="orderBannerActions" hidden></div>
+          </div>
           <div class="table-card">
             <table class="admin-table">
               <thead>

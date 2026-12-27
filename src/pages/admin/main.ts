@@ -194,6 +194,97 @@ function syncFilterDropdowns(): void {
     db.brands
       .map((brand) => `<option value="${brand.id}">${escapeHtml(brand.name)}</option>`)
       .join('');
+
+  syncOrderSubcatSelect();
+}
+
+function syncOrderSubcatSelect(): void {
+  const select = getById<HTMLSelectElement>('orderSubcatSelect');
+  const empty = getById('orderPickerEmpty');
+  const divisions: Array<{ key: CategoryId; label: string }> = [
+    { key: 'medicion', label: 'Instrumentos de Medición' },
+    { key: 'optica', label: 'Instrumentos Ópticos' },
+  ];
+
+  let totalOptions = 0;
+  const groupsHtml = divisions
+    .map(({ key, label: divLabel }) => {
+      const options = db.subcategories
+        .filter((sc) => sc.category === key)
+        .map((sc) => {
+          const count = db.products.filter((p) =>
+            p.source.category_ids.includes(Number(sc.id)),
+          ).length;
+          return { sc, count };
+        })
+        .filter(({ count }) => count >= 2)
+        .map(({ sc, count }) => {
+          totalOptions += 1;
+          const display = categoryName(sc.id) || sc.name;
+          const selected = ui.filters.cat === sc.id ? ' selected' : '';
+          return `<option value="${escapeHtml(sc.id)}"${selected}>${escapeHtml(display)} (${count} productos)</option>`;
+        })
+        .join('');
+      return options ? `<optgroup label="${escapeHtml(divLabel)}">${options}</optgroup>` : '';
+    })
+    .filter(Boolean)
+    .join('');
+
+  select.innerHTML =
+    `<option value="">Elegí una subcategoría para ordenar…</option>` + groupsHtml;
+  select.hidden = totalOptions === 0;
+  empty.hidden = totalOptions > 0;
+}
+
+function setOrderPickerOpen(open: boolean): void {
+  const bar = getById('orderPickerBar');
+  const btn = getById<HTMLButtonElement>('openOrderPickerBtn');
+  bar.hidden = !open;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    syncOrderSubcatSelect();
+    const select = getById<HTMLSelectElement>('orderSubcatSelect');
+    if (!select.hidden) select.focus();
+  }
+}
+
+function enterProductReorderMode(subcategoryId: string): void {
+  if (!db) return;
+  if (ui.view !== 'products') {
+    switchView('products');
+  }
+  cancelSearchDebounce();
+  ui.page = 1;
+  ui.filters = {
+    q: '',
+    status: '',
+    cat: subcategoryId,
+    brand: '',
+    ind: '',
+    featured: false,
+    missingImage: false,
+  };
+  getById<HTMLInputElement>('fSearch').value = '';
+  getById<HTMLSelectElement>('fStatus').value = '';
+  getById<HTMLSelectElement>('fCategory').value = subcategoryId;
+  getById<HTMLSelectElement>('fBrand').value = '';
+  getById<HTMLSelectElement>('fIndustry').value = '';
+  getById<HTMLInputElement>('fFeatured').checked = false;
+  getById<HTMLInputElement>('fMissingImage').checked = false;
+  setOrderPickerOpen(false);
+  renderProducts();
+  const banner = getById('orderBanner');
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  banner.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function exitProductReorderMode(): void {
+  cancelSearchDebounce();
+  ui.page = 1;
+  ui.filters.cat = '';
+  getById<HTMLSelectElement>('fCategory').value = '';
+  setOrderPickerOpen(false);
+  renderProducts();
 }
 
 function renderSummary(): void {
@@ -381,18 +472,73 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
   const tools = (p: Product, i: number) => complete ? orderTools(p.sku.trim() || p.name, i, visible.length) : '';
   const group = db.categories.find(c => c.id === Number(cat));
   const path = group ? categoryPath(db.categories, group.id).map(c => c.name).join(' › ') + ' · ' : '';
+  const blockingProducts =
+    leaf && !filtered && !complete
+      ? list.filter((p) => p.source.category_ids.length !== 1)
+      : [];
+  const reorderActive = complete && list.length >= 2;
+  const orderBanner = getById('orderBanner');
+  const orderBannerActions = getById('orderBannerActions');
+  const openOrderBtn = getById<HTMLButtonElement>('openOrderPickerBtn');
+  openOrderBtn.classList.toggle('is-active', reorderActive);
+  openOrderBtn.innerHTML = reorderActive
+    ? '<span aria-hidden="true">⠿</span> Cambiar subcategoría'
+    : '<span aria-hidden="true">⠿</span> Ordenar productos';
+
   const pageNote = showPagination
     ? ` · Página ${ui.page} de ${totalPages}`
     : complete && list.length > PRODUCTS_PAGE_SIZE
       ? ' (vista completa para ordenar)'
       : '';
-  getById('orderHint').textContent = path + `${list.length} ${list.length === 1 ? 'producto' : 'productos'}${pageNote} · ` + (
-    !leaf ? 'Elegí una subcategoría para ordenar sus productos.' :
-    filtered ? 'Quitá los demás filtros para ordenar la subcategoría completa.' :
-    !complete ? 'Revisá los productos con más de una categoría antes de ordenar.' :
-    list.length < 2 ? 'Se necesitan dos productos para cambiar el orden.' :
-    'Arrastrá los productos o usá las flechas. Cada cambio se guarda automáticamente.'
-  );
+  const hintPrefix = reorderActive ? 'Modo ordenamiento activo · ' : '';
+  getById('orderHint').textContent =
+    hintPrefix +
+    path +
+    `${list.length} ${list.length === 1 ? 'producto' : 'productos'}${pageNote} · ` +
+    (!leaf
+      ? 'Elegí una subcategoría para ordenar sus productos.'
+      : filtered
+        ? 'Quitá los demás filtros para ordenar la subcategoría completa.'
+        : !complete
+          ? 'Revisá los productos con más de una categoría antes de ordenar.'
+          : list.length < 2
+            ? 'Se necesitan dos productos para cambiar el orden.'
+            : 'Arrastrá los productos o usá las flechas. Cada cambio se guarda automáticamente.');
+
+  if (reorderActive) {
+    orderBanner.dataset.orderState = 'active';
+    orderBannerActions.hidden = false;
+    orderBannerActions.innerHTML =
+      '<button type="button" class="btn btn-outline btn-sm" id="exitOrderModeBtn">Salir de ordenamiento</button>';
+    getById('exitOrderModeBtn').addEventListener('click', exitProductReorderMode);
+  } else if (leaf && filtered) {
+    orderBanner.dataset.orderState = 'blocked';
+    orderBannerActions.hidden = false;
+    orderBannerActions.innerHTML =
+      '<button type="button" class="btn btn-primary btn-sm" id="clearFiltersForOrderBtn">Quitar filtros y ordenar</button>';
+    getById('clearFiltersForOrderBtn').addEventListener('click', () =>
+      enterProductReorderMode(leaf.id),
+    );
+  } else if (blockingProducts.length > 0) {
+    orderBanner.dataset.orderState = 'blocked';
+    orderBannerActions.hidden = false;
+    orderBannerActions.innerHTML =
+      '<span class="order-blocking-label">Con varias categorías:</span>' +
+      blockingProducts
+        .map(
+          (p) =>
+            `<button type="button" class="pdf-missing-chip" data-edit-blocking-prod="${p.id}">Editar: ${escapeHtml(formatProductLabel(p.sku, p.name))}</button>`,
+        )
+        .join('');
+    queryAll<HTMLButtonElement>('[data-edit-blocking-prod]', orderBannerActions).forEach((btn) =>
+      btn.addEventListener('click', () => openProductDrawer(Number(btn.dataset.editBlockingProd))),
+    );
+  } else {
+    orderBanner.dataset.orderState = 'idle';
+    orderBannerActions.hidden = true;
+    orderBannerActions.innerHTML = '';
+  }
+  syncOrderSubcatSelect();
   getById('emptyProducts').hidden = list.length > 0;
 
   getById('productsTableBody').innerHTML = visible
@@ -670,6 +816,7 @@ function renderSubcategories(): void {
               <span class="tax-usage">${count} ${count === 1 ? 'prod.' : 'prods.'}</span>
             </div>
             <div class="row-actions">
+              ${!family && count >= 2 ? `<button type="button" class="btn btn-outline btn-sm" data-order-sub-products="${escapeHtml(sc.id)}" aria-label="${escapeHtml(`Ordenar productos de ${sc.name}`)}">Ordenar productos</button>` : ''}
               <button type="button" class="btn btn-outline btn-sm" data-edit-sub="${escapeHtml(sc.id)}">Editar</button>
               <button type="button" class="btn btn-danger-outline btn-sm" data-del-sub="${escapeHtml(sc.id)}" ${children.length || count ? 'disabled title="Contiene productos o subcategorías"' : ''}>Eliminar</button>
             </div>
@@ -682,6 +829,13 @@ function renderSubcategories(): void {
 
   renderList(med, 'medicion', 'subcatListMedicion');
   renderList(opt, 'optica', 'subcatListOptica');
+
+  queryAll<HTMLButtonElement>('[data-order-sub-products]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.orderSubProducts;
+      if (id) enterProductReorderMode(id);
+    }),
+  );
 
   queryAll<HTMLButtonElement>('[data-edit-sub]').forEach((btn) =>
     btn.addEventListener('click', () => {
@@ -1337,6 +1491,9 @@ function wireEvents(): void {
     if (event.key === 'Escape' && !passwordModal.isOpen() && !brandsModule.isModalOpen()) {
       if (isProductDrawerOpen()) {
         closeProductDrawer();
+      } else if (!getById('orderPickerBar').hidden) {
+        setOrderPickerOpen(false);
+        getById('openOrderPickerBtn').focus();
       } else {
         closeAdminRail();
       }
@@ -1613,7 +1770,21 @@ function wireEvents(): void {
     fIndustry.value = '';
     fFeatured.checked = false;
     fMissingImage.checked = false;
+    setOrderPickerOpen(false);
     renderProducts();
+  });
+
+  getById('openOrderPickerBtn').addEventListener('click', () => {
+    const bar = getById('orderPickerBar');
+    setOrderPickerOpen(bar.hidden);
+  });
+  getById('closeOrderPickerBtn').addEventListener('click', () => {
+    setOrderPickerOpen(false);
+    getById('openOrderPickerBtn').focus();
+  });
+  getById<HTMLSelectElement>('orderSubcatSelect').addEventListener('change', (event) => {
+    const value = (event.currentTarget as HTMLSelectElement).value;
+    if (value) enterProductReorderMode(value);
   });
 }
 

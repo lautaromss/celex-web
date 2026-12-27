@@ -596,6 +596,110 @@ body {
   margin: 0;
   cursor: pointer;
 }
+.filter-order-btn {
+  margin-left: auto;
+  min-height: 36px;
+}
+.filter-order-btn.is-active {
+  background: var(--blue-tint);
+  border-color: var(--blue);
+  color: var(--blue-dark);
+}
+.order-picker-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--blue-tint);
+  border: 1px solid rgba(1, 89, 161, 0.28);
+  border-left: 3px solid var(--blue);
+}
+.order-picker-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--blue-dark);
+}
+.order-picker-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.order-picker-controls .field-select {
+  flex: 1 1 240px;
+  background: #FFFFFF;
+}
+.order-picker-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.order-banner {
+  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.order-banner .order-note {
+  margin: 0;
+  flex: 1 1 260px;
+}
+.order-banner[data-order-state="active"] {
+  padding: 12px 16px;
+  background: var(--blue-tint);
+  border: 1px solid rgba(1, 89, 161, 0.35);
+  border-left: 4px solid var(--blue);
+}
+.order-banner[data-order-state="active"] .order-note {
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+.order-banner[data-order-state="blocked"] {
+  padding: 12px 16px;
+  background: #FFF6E6;
+  border: 1px solid rgba(245, 162, 46, 0.55);
+  border-left: 4px solid var(--amber);
+}
+.order-banner[data-order-state="blocked"] .order-note {
+  color: #6B3D06;
+  font-weight: 600;
+}
+.order-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.order-blocking-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6B3D06;
+}
+@media (max-width: 600px) {
+  .filter-order-btn {
+    margin-left: 0;
+    width: 100%;
+  }
+  .order-picker-controls .btn {
+    width: 100%;
+  }
+  .order-banner-actions {
+    width: 100%;
+  }
+  .order-banner-actions .btn {
+    width: 100%;
+  }
+}
 
 .field-input, .field-select, .field-textarea {
   width: 100%;
