@@ -112,7 +112,7 @@
           <div class="kpi-cell">
             <span class="kpi-label">Total Productos</span>
             <strong class="kpi-num" id="kpiTotal">0</strong>
-            <span class="kpi-sub" id="kpiSplit">0 Medición · 0 Óptica</span>
+            <span class="kpi-sub" id="kpiSplit">0 publicados · 0 borradores · 0 destacados</span>
           </div>
           <div class="kpi-cell">
             <span class="kpi-label">Subcategorías</span>
@@ -158,6 +158,10 @@
               <option value="">Todas las industrias</option>
             </select>
             <button type="button" class="btn btn-outline btn-sm" id="fClear">Limpiar</button>
+            <div class="filter-quick-row" role="group" aria-label="Filtros rápidos">
+              <span class="filter-quick-label">Filtros rápidos</span>
+              <label class="filter-toggle"><input type="checkbox" id="fFeatured" /> Solo destacados</label>
+            </div>
           </div>
 
           <p class="order-note" id="orderHint" role="status"></p>
@@ -330,7 +334,18 @@
                 aria-describedby="pSlugPreview"
                 required
               />
-              <span class="hint slug-preview" id="pSlugPreview">URL pública: <code>/producto/—</code></span>
+              <div class="slug-preview-row">
+                <span class="hint slug-preview" id="pSlugPreview">URL pública: <code>/producto/—</code></span>
+                <a
+                  href="#"
+                  id="pLiveLink"
+                  class="slug-live-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  hidden
+                >Ver ficha pública <span aria-hidden="true">↗</span></a>
+              </div>
+              <span class="hint draft-live-hint" id="pDraftHint" hidden>En borrador: publicalo para verlo en el catálogo público.</span>
               <span class="slug-warn" id="pSlugWarn" hidden>Cambiar el slug modifica la URL pública y puede romper enlaces existentes.</span>
             </div>
             <div class="form-field">

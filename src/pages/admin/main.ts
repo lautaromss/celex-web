@@ -1,6 +1,7 @@
 import { bindOrder, orderTools } from './ordering';
 import { productTaxonomy } from './productTaxonomy';
 import { categoryPath, hasFamilies } from '../../config/catalogFilters';
+import { productPath } from '../catalog/productPath';
 import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
@@ -27,6 +28,7 @@ interface AdminFilters {
   cat: string;
   brand: string;
   ind: string;
+  featured: boolean;
 }
 
 interface AdminUIState {
@@ -92,7 +94,7 @@ const ui: AdminUIState = {
   draftCategory: 'medicion',
   draftSubcats: new Set<string>(),
   draftIndustries: new Set<string>(),
-  filters: { q: '', status: '', cat: '', brand: '', ind: '' },
+  filters: { q: '', status: '', cat: '', brand: '', ind: '', featured: false },
 };
 
 let toastTimer: number | undefined;
@@ -180,6 +182,8 @@ function syncFilterDropdowns(): void {
 
 function renderSummary(): void {
   const drafts = db.products.filter((p) => !p.published).length;
+  const published = db.products.length - drafts;
+  const featured = db.products.filter((p) => p.featured).length;
   const medS = db.subcategories.filter((s) => s.category === 'medicion').length;
   const optS = db.subcategories.filter((s) => s.category === 'optica').length;
 
@@ -191,10 +195,32 @@ function renderSummary(): void {
   getById('kpiBrands').textContent = String(db.brands.length);
   getById('kpiTotal').textContent = String(db.products.length);
   getById('kpiSplit').textContent =
-    `${db.products.length - drafts} publicados · ${drafts} borradores`;
+    `${published} publicados · ${drafts} borradores · ${featured} destacados`;
   getById('kpiSubcats').textContent = String(db.subcategories.length);
   getById('kpiSubSplit').textContent = `${medS} Medición · ${optS} Óptica`;
   getById('kpiIndustries').textContent = String(db.industries.length);
+}
+
+function liveProductUrl(product: Product): string | null {
+  if (!product.published || !product.source.slug.trim()) return null;
+  return productPath({ slug: product.source.slug, id: product.id });
+}
+
+function productStatusBadges(product: Product): string {
+  const badges: string[] = [];
+  if (!product.published) badges.push('<span class="draft-label">Borrador</span>');
+  if (product.featured) {
+    badges.push(
+      '<span class="featured-label"><span class="featured-star" aria-hidden="true">★</span> Destacado</span>',
+    );
+  }
+  return badges.length ? `<span class="prod-status-badges">${badges.join('')}</span>` : '';
+}
+
+function productLiveLinkHtml(product: Product): string {
+  const url = liveProductUrl(product);
+  if (!url) return '';
+  return `<a href="${escapeHtml(url)}" class="btn btn-outline btn-sm prod-live-link" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`Ver ${product.name} en el sitio`)}">Ver <span aria-hidden="true">↗</span></a>`;
 }
 
 function getFilteredProducts(): Product[] {
@@ -205,6 +231,7 @@ function getFilteredProducts(): Product[] {
   return db.products.filter((product) => {
     if (ui.filters.status && ui.filters.status !== (product.published ? 'published' : 'draft'))
       return false;
+    if (ui.filters.featured && !product.featured) return false;
     if (ui.filters.cat === 'none' ? product.source.category_ids.length > 0 :
         ui.filters.cat && !product.source.category_ids.some(id => branch.has(id))) return false;
     if (ui.filters.brand && product.brand !== ui.filters.brand) return false;
@@ -220,9 +247,9 @@ function getFilteredProducts(): Product[] {
 
 function renderProducts(): void {
   const list = getFilteredProducts();
-  const { cat, q, brand, ind, status } = ui.filters;
+  const { cat, q, brand, ind, status, featured } = ui.filters;
   const leaf = db.subcategories.find(s => s.id === cat);
-  const filtered = Boolean(q.trim() || brand || ind || status);
+  const filtered = Boolean(q.trim() || brand || ind || status || featured);
   const complete = leaf && !filtered && list.every(p => p.source.category_ids.length === 1);
   const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, list.length) : '';
   const group = db.categories.find(c => c.id === Number(cat));
@@ -247,7 +274,7 @@ function renderProducts(): void {
               ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : `<span style="font-size:10px;color:var(--ink-light);">N/A</span>`}
             </div>
             <div style="min-width:0;">
-              <div class="prod-sku">${p.published ? '' : '<span class="draft-label">Borrador</span> '}${escapeHtml(p.sku)}</div>
+              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <div class="prod-desc-short">${escapeHtml(previews.get(p.id)?.description)}</div>
               ${p.characteristics ? `<div class="prod-char-short">${escapeHtml(previews.get(p.id)?.specs)}</div>` : ''}
@@ -272,6 +299,7 @@ function renderProducts(): void {
         </td>
         <td>
           <div class="row-actions">
+            ${productLiveLinkHtml(p)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
@@ -289,7 +317,7 @@ function renderProducts(): void {
           <div class="m-prod-top">
             <div class="prod-thumb">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : ''}</div>
             <div style="min-width:0;flex:1;">
-              <div class="prod-sku">${p.published ? '' : '<span class="draft-label">Borrador</span> '}${escapeHtml(p.sku)} · ${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</div>
+              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)} · ${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <span class="cat-badge ${p.category}" style="margin-top:4px;">${categoryLabel(p)}</span>
             </div>
@@ -298,6 +326,7 @@ function renderProducts(): void {
           <div class="tag-list">${p.subcategories.map((s) => `<span class="mini-tag">${escapeHtml(categoryName(s))}</span>`).join('')}</div>
           <div class="m-prod-actions">
             ${tools(p, i)}
+            ${productLiveLinkHtml(p)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
@@ -914,6 +943,19 @@ function openProductDrawer(productId: number | null = null): void {
     ui.draftIndustries = new Set<string>();
   }
 
+  const liveLink = getById<HTMLAnchorElement>('pLiveLink');
+  const draftHint = getById('pDraftHint');
+  const liveUrl = existing ? liveProductUrl(existing) : null;
+  if (liveUrl) {
+    liveLink.href = liveUrl;
+    liveLink.hidden = false;
+    draftHint.hidden = true;
+  } else {
+    liveLink.hidden = true;
+    liveLink.href = '#';
+    draftHint.hidden = !(existing && !existing.published);
+  }
+
   syncProductSlugUI();
   productGallery.reset(existing?.source.images ?? []);
   syncCategoryRadioUI();
@@ -938,6 +980,8 @@ function closeProductDrawer(force = false): boolean {
   ui.editingProductId = null;
   taxonomy = undefined;
   productGallery.reset([]);
+  getById<HTMLAnchorElement>('pLiveLink').hidden = true;
+  getById('pDraftHint').hidden = true;
   getById('productDrawerBackdrop').classList.remove('open');
   return true;
 }
@@ -1231,6 +1275,7 @@ function wireEvents(): void {
   const fCategory = getById<HTMLSelectElement>('fCategory');
   const fBrand = getById<HTMLSelectElement>('fBrand');
   const fIndustry = getById<HTMLSelectElement>('fIndustry');
+  const fFeatured = getById<HTMLInputElement>('fFeatured');
 
   fSearch.addEventListener('input', () => {
     ui.filters.q = fSearch.value;
@@ -1248,13 +1293,18 @@ function wireEvents(): void {
     ui.filters.ind = fIndustry.value;
     renderProducts();
   });
+  fFeatured.addEventListener('change', () => {
+    ui.filters.featured = fFeatured.checked;
+    renderProducts();
+  });
   getById('fClear').addEventListener('click', () => {
-    ui.filters = { q: '', status: '', cat: '', brand: '', ind: '' };
+    ui.filters = { q: '', status: '', cat: '', brand: '', ind: '', featured: false };
     fSearch.value = '';
     fStatus.value = '';
     fCategory.value = '';
     fBrand.value = '';
     fIndustry.value = '';
+    fFeatured.checked = false;
     renderProducts();
   });
 }
