@@ -35,6 +35,7 @@ interface AdminFilters {
 
 interface AdminUIState {
   view: AdminView;
+  page: number;
   editingProductId: number | null;
   editingSubcatId: string | null;
   editingIndustryId: string | null;
@@ -43,6 +44,9 @@ interface AdminUIState {
   draftIndustries: Set<string>;
   filters: AdminFilters;
 }
+
+const PRODUCTS_PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 150;
 
 const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
   products: { kicker: '01 / Catálogo · Productos', title: 'Gestión de Productos' },
@@ -90,6 +94,7 @@ function categoryLabel(product: Product) {
 
 const ui: AdminUIState = {
   view: 'products',
+  page: 1,
   editingProductId: null,
   editingSubcatId: null,
   editingIndustryId: null,
@@ -100,6 +105,14 @@ const ui: AdminUIState = {
 };
 
 let toastTimer: number | undefined;
+let searchDebounceTimer: number | undefined;
+
+function cancelSearchDebounce(): void {
+  if (searchDebounceTimer !== undefined) {
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = undefined;
+  }
+}
 
 function showToast(title: string, msg: string): void {
   const toast = getById('toast');
@@ -145,6 +158,10 @@ async function reloadCatalog(): Promise<void> {
 }
 
 function syncFilterDropdowns(): void {
+  const prevCat = ui.filters.cat;
+  const prevBrandFilter = ui.filters.brand;
+  const prevIndFilter = ui.filters.ind;
+
   const category = getById<HTMLSelectElement>('fCategory');
   category.innerHTML = '<option value="">Todas las categorías</option>' +
     db.categories.map(c => {
@@ -174,6 +191,14 @@ function syncFilterDropdowns(): void {
       .join('');
   fInd.value = db.industries.some((ind) => ind.id === prevInd) ? prevInd : '';
   ui.filters.ind = fInd.value;
+
+  if (
+    ui.filters.cat !== prevCat ||
+    ui.filters.brand !== prevBrandFilter ||
+    ui.filters.ind !== prevIndFilter
+  ) {
+    ui.page = 1;
+  }
 
   getById<HTMLSelectElement>('pBrand').innerHTML =
     '<option value="">Sin marca</option>' +
@@ -254,16 +279,125 @@ function getFilteredProducts(): Product[] {
   });
 }
 
-function renderProducts(): void {
+function buildPaginationItems(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, idx) => idx + 1);
+  }
+  const pages = new Set<number>([1, total, current]);
+  if (current > 1) pages.add(current - 1);
+  if (current < total) pages.add(current + 1);
+  if (current <= 2) pages.add(3);
+  if (current >= total - 1) pages.add(total - 2);
+
+  const sorted = Array.from(pages)
+    .filter((page) => page >= 1 && page <= total)
+    .sort((a, b) => a - b);
+
+  const items: Array<number | 'ellipsis'> = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const page = sorted[i]!;
+    const prev = sorted[i - 1];
+    if (prev !== undefined) {
+      if (page - prev === 2) items.push(prev + 1);
+      else if (page - prev > 2) items.push('ellipsis');
+    }
+    items.push(page);
+  }
+  return items;
+}
+
+function goToProductsPage(page: number, focusHint?: 'prev' | 'next' | 'page'): void {
+  ui.page = page;
+  renderProducts(focusHint);
+  const view = getById('view-products');
+  const target = view.querySelector<HTMLElement>('.filter-bar') ?? view;
+  if (target.getBoundingClientRect().top < 80) {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+function renderProductsPagination(
+  totalItems: number,
+  totalPages: number,
+  start: number,
+  visibleCount: number,
+  show: boolean,
+  focusHint?: 'prev' | 'next' | 'page',
+): void {
+  const nav = getById('productsPagination');
+  if (!show) {
+    nav.hidden = true;
+    nav.innerHTML = '';
+    return;
+  }
+
+  const rangeStart = start + 1;
+  const rangeEnd = start + visibleCount;
+  const pagesHtml = buildPaginationItems(ui.page, totalPages)
+    .map((item) => {
+      if (item === 'ellipsis') {
+        return '<span class="page-ellipsis" aria-hidden="true">…</span>';
+      }
+      const isCurrent = item === ui.page;
+      return `<button type="button" class="page-btn${isCurrent ? ' active' : ''}" data-page="${item}" aria-label="Página ${item}"${isCurrent ? ' aria-current="page"' : ''}>${item}</button>`;
+    })
+    .join('');
+
+  nav.hidden = false;
+  nav.innerHTML = `
+    <span class="admin-pagination-summary">Mostrando ${rangeStart}–${rangeEnd} de ${totalItems} · Página ${ui.page} de ${totalPages}</span>
+    <div class="admin-pagination-controls">
+      <button type="button" class="page-btn page-nav-btn" data-page-nav="prev" data-page="${ui.page - 1}" ${ui.page <= 1 ? 'disabled' : ''}>← Anterior</button>
+      <div class="admin-pagination-pages">${pagesHtml}</div>
+      <button type="button" class="page-btn page-nav-btn" data-page-nav="next" data-page="${ui.page + 1}" ${ui.page >= totalPages ? 'disabled' : ''}>Siguiente →</button>
+    </div>
+  `;
+
+  queryAll<HTMLButtonElement>('[data-page]', nav).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      const nextPage = Number(btn.dataset.page);
+      if (!Number.isFinite(nextPage) || nextPage === ui.page) return;
+      const navType = btn.dataset.pageNav as 'prev' | 'next' | undefined;
+      goToProductsPage(nextPage, navType ?? 'page');
+    });
+  });
+
+  if (focusHint) {
+    const preferred =
+      focusHint === 'prev'
+        ? nav.querySelector<HTMLButtonElement>('[data-page-nav="prev"]:not(:disabled)')
+        : focusHint === 'next'
+          ? nav.querySelector<HTMLButtonElement>('[data-page-nav="next"]:not(:disabled)')
+          : null;
+    const fallback = nav.querySelector<HTMLButtonElement>('[aria-current="page"]');
+    (preferred ?? fallback)?.focus({ preventScroll: true });
+  }
+}
+
+function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
   const list = getFilteredProducts();
   const { cat, q, brand, ind, status, featured, missingImage } = ui.filters;
   const leaf = db.subcategories.find(s => s.id === cat);
   const filtered = Boolean(q.trim() || brand || ind || status || featured || missingImage);
-  const complete = leaf && !filtered && list.every(p => p.source.category_ids.length === 1);
-  const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, list.length) : '';
+  const complete = Boolean(leaf && !filtered && list.every(p => p.source.category_ids.length === 1));
+
+  const totalPages = Math.max(1, Math.ceil(list.length / PRODUCTS_PAGE_SIZE));
+  ui.page = complete ? 1 : Math.min(Math.max(1, ui.page), totalPages);
+  const start = complete ? 0 : (ui.page - 1) * PRODUCTS_PAGE_SIZE;
+  const visible = complete ? list : list.slice(start, start + PRODUCTS_PAGE_SIZE);
+  const showPagination = !complete && totalPages > 1;
+
+  const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, visible.length) : '';
   const group = db.categories.find(c => c.id === Number(cat));
   const path = group ? categoryPath(db.categories, group.id).map(c => c.name).join(' › ') + ' · ' : '';
-  getById('orderHint').textContent = path + `${list.length} ${list.length === 1 ? 'producto' : 'productos'} · ` + (
+  const pageNote = showPagination
+    ? ` · Página ${ui.page} de ${totalPages}`
+    : complete && list.length > PRODUCTS_PAGE_SIZE
+      ? ' (vista completa para ordenar)'
+      : '';
+  getById('orderHint').textContent = path + `${list.length} ${list.length === 1 ? 'producto' : 'productos'}${pageNote} · ` + (
     !leaf ? 'Elegí una subcategoría para ordenar sus productos.' :
     filtered ? 'Quitá los demás filtros para ordenar la subcategoría completa.' :
     !complete ? 'Revisá los productos con más de una categoría antes de ordenar.' :
@@ -272,7 +406,7 @@ function renderProducts(): void {
   );
   getById('emptyProducts').hidden = list.length > 0;
 
-  getById('productsTableBody').innerHTML = list
+  getById('productsTableBody').innerHTML = visible
     .map(
       (p, i) => `
       <tr data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
@@ -319,8 +453,8 @@ function renderProducts(): void {
     )
     .join('');
 
-  getById('mobileProductsList').innerHTML = list.length
-    ? list
+  getById('mobileProductsList').innerHTML = visible.length
+    ? visible
         .map(
           (p, i) => `
         <article class="m-prod-card" data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
@@ -346,6 +480,8 @@ function renderProducts(): void {
         )
         .join('')
     : `<div class="empty-banner" style="background:#fff;border:1px solid var(--rule);"><h3>Sin productos</h3><p>Limpiá los filtros o creá uno nuevo.</p></div>`;
+
+  renderProductsPagination(list.length, totalPages, start, visible.length, showPagination, focusHint);
 
   if (complete) {
     bindOrder(getById('productsTableBody'), 'products', reloadCatalog, showToast);
@@ -1122,6 +1258,8 @@ const showCataloguePdf = setupCataloguePdf({
   onFilterMissingImages: () => {
     if (isProductDrawerOpen() && !closeProductDrawer()) return;
     if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    cancelSearchDebounce();
+    ui.page = 1;
     ui.filters = {
       q: '',
       status: 'published',
@@ -1418,41 +1556,58 @@ function wireEvents(): void {
   // Filter bindings
   const fSearch = getById<HTMLInputElement>('fSearch');
   const fStatus = getById<HTMLSelectElement>('fStatus');
-  fStatus.addEventListener('change', () => {
-    ui.filters.status = fStatus.value;
-    renderProducts();
-  });
   const fCategory = getById<HTMLSelectElement>('fCategory');
   const fBrand = getById<HTMLSelectElement>('fBrand');
   const fIndustry = getById<HTMLSelectElement>('fIndustry');
   const fFeatured = getById<HTMLInputElement>('fFeatured');
   const fMissingImage = getById<HTMLInputElement>('fMissingImage');
 
-  fSearch.addEventListener('input', () => {
+  const applyImmediateFilter = (update: () => void): void => {
+    cancelSearchDebounce();
     ui.filters.q = fSearch.value;
+    update();
+    ui.page = 1;
     renderProducts();
+  };
+
+  fSearch.addEventListener('input', () => {
+    cancelSearchDebounce();
+    searchDebounceTimer = window.setTimeout(() => {
+      searchDebounceTimer = undefined;
+      ui.filters.q = fSearch.value;
+      ui.page = 1;
+      renderProducts();
+    }, SEARCH_DEBOUNCE_MS);
   });
-  fCategory.addEventListener('change', () => {
+  fSearch.addEventListener('search', () => {
+    if (fSearch.value === '' || searchDebounceTimer !== undefined) {
+      cancelSearchDebounce();
+      ui.filters.q = fSearch.value;
+      ui.page = 1;
+      renderProducts();
+    }
+  });
+  fStatus.addEventListener('change', () => applyImmediateFilter(() => {
+    ui.filters.status = fStatus.value;
+  }));
+  fCategory.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.cat = fCategory.value;
-    renderProducts();
-  });
-  fBrand.addEventListener('change', () => {
+  }));
+  fBrand.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.brand = fBrand.value;
-    renderProducts();
-  });
-  fIndustry.addEventListener('change', () => {
+  }));
+  fIndustry.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.ind = fIndustry.value;
-    renderProducts();
-  });
-  fFeatured.addEventListener('change', () => {
+  }));
+  fFeatured.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.featured = fFeatured.checked;
-    renderProducts();
-  });
-  fMissingImage.addEventListener('change', () => {
+  }));
+  fMissingImage.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.missingImage = fMissingImage.checked;
-    renderProducts();
-  });
+  }));
   getById('fClear').addEventListener('click', () => {
+    cancelSearchDebounce();
+    ui.page = 1;
     ui.filters = { q: '', status: '', cat: '', brand: '', ind: '', featured: false, missingImage: false };
     fSearch.value = '';
     fStatus.value = '';
