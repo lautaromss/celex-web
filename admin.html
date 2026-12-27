@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Panel de Administración — Celex Group S.R.L.</title>
-  <meta name="description" content="Panel de administración de Celex Group S.R.L. para gestionar productos, subcategorías e industrias del catálogo mayorista." />
+  <meta name="description" content="Panel de administración de Celex Group S.R.L. para gestionar productos, subcategorías, industrias y marcas del catálogo mayorista." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -60,8 +60,12 @@
           <span class="nav-item-left"><span class="nav-idx">03</span>Industrias</span>
           <span class="nav-count" id="navCountIndustries">0</span>
         </button>
+        <button type="button" class="nav-item" data-view="brands">
+          <span class="nav-item-left"><span class="nav-idx">04</span>Marcas</span>
+          <span class="nav-count" id="navCountBrands">0</span>
+        </button>
         <button type="button" class="nav-item" data-view="pdf">
-          <span class="nav-item-left"><span class="nav-idx">04</span>Catálogo PDF</span>
+          <span class="nav-item-left"><span class="nav-idx">05</span>Catálogo PDF</span>
         </button>
       </nav>
 
@@ -223,6 +227,29 @@
           </div>
         </section>
 
+        <!-- VIEW 4: BRANDS -->
+        <section class="view-panel" id="view-brands" aria-label="Gestión de marcas" hidden>
+          <div class="tax-add-bar brands-toolbar">
+            <div class="brands-toolbar-copy">
+              <h2>Marcas del catálogo</h2>
+              <p>Administrá logos, sitios web y descripciones de las marcas visibles en el catálogo y en el PDF.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="newBrandBtn">+ Nueva Marca</button>
+          </div>
+
+          <div class="tax-panel">
+            <div class="tax-panel-head">
+              <h3>Marcas Registradas</h3>
+              <span id="brandsTotalBadge">0 marcas</span>
+            </div>
+            <div id="brandsManageList"></div>
+            <div class="empty-banner" id="emptyBrands" hidden>
+              <h3>No hay marcas registradas</h3>
+              <p>Agregá una marca con su logo para asignarla a los productos del catálogo.</p>
+            </div>
+          </div>
+        </section>
+
         <section class="view-panel" id="view-pdf" aria-label="Catálogo PDF" hidden>
           <div class="tax-add-bar">
             <div class="pdf-actions">
@@ -364,6 +391,119 @@
         </div>
       </div>
     </form>
+  </div>
+
+  <!-- BRAND CREATE / EDIT MODAL -->
+  <div class="modal-backdrop" id="brandModalBackdrop" hidden>
+    <div
+      class="admin-modal admin-modal-wide"
+      id="brandModalDialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="brandModalTitle"
+    >
+      <form id="brandForm" novalidate>
+        <div class="drawer-header">
+          <div>
+            <span id="brandModalKicker">Nueva Marca</span>
+            <h2 id="brandModalTitle">Agregar marca al catálogo</h2>
+          </div>
+          <button type="button" class="drawer-close" id="closeBrandModalBtn" aria-label="Cerrar diálogo de marca">✕</button>
+        </div>
+
+        <div class="modal-body brand-modal-body">
+          <div class="form-field">
+            <label for="brandName">Nombre de la marca *</label>
+            <input
+              type="text"
+              id="brandName"
+              name="brandName"
+              class="field-input"
+              maxlength="200"
+              placeholder="Ej. TFA Germany, Luft, Galileo Italy..."
+              required
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="brandWebsite">Sitio web</label>
+            <input
+              type="url"
+              id="brandWebsite"
+              name="brandWebsite"
+              class="field-input"
+              maxlength="2048"
+              placeholder="https://ejemplo.com"
+            />
+            <span class="hint">Opcional. Ingresá una dirección que comience con https:// o http://.</span>
+          </div>
+
+          <div class="form-field">
+            <label for="brandDescription">Descripción</label>
+            <textarea
+              id="brandDescription"
+              name="brandDescription"
+              class="field-textarea"
+              placeholder="Breve reseña comercial o técnica de la marca..."
+            ></textarea>
+          </div>
+
+          <div class="form-field">
+            <span class="field-group-label" id="brandLogoLabel">Logo de la marca</span>
+            <div class="brand-logo-preview-card" id="brandLogoPreviewWrap" hidden>
+              <div class="brand-logo-preview-thumb">
+                <img id="brandLogoPreview" alt="Vista previa del logo de la marca" />
+              </div>
+              <div class="brand-logo-preview-info">
+                <span class="brand-logo-meta" id="brandLogoMeta"></span>
+                <span class="hint" id="brandLogoStateHint"></span>
+              </div>
+              <button type="button" class="btn btn-danger-outline btn-sm" id="removeBrandLogoBtn">Quitar logo</button>
+            </div>
+            <div class="upload-dropzone" id="brandLogoDropzone">
+              <div class="upload-controls">
+                <input
+                  type="file"
+                  id="brandLogoFile"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Archivo de logo de la marca"
+                  hidden
+                />
+                <button type="button" class="btn btn-primary btn-sm" id="pickBrandLogoBtn" aria-describedby="brandLogoHint">
+                  Elegir logo
+                </button>
+                <span class="hint">o arrastralo acá</span>
+              </div>
+              <p class="hint" id="brandLogoHint">JPG, PNG o WebP · Hasta 5 MB. Se sube al guardar.</p>
+              <details id="brandLogoLink">
+                <summary>Usar URL de imagen</summary>
+                <div class="image-url-row">
+                  <input
+                    type="url"
+                    id="brandLogoUrl"
+                    maxlength="2048"
+                    aria-label="URL del logo de la marca"
+                    class="field-input"
+                    placeholder="https://…"
+                  />
+                  <button type="button" class="btn btn-outline btn-sm" id="applyBrandLogoUrlBtn">Aplicar</button>
+                </div>
+              </details>
+            </div>
+            <p class="brand-logo-status" id="brandLogoStatus" role="status"></p>
+          </div>
+
+          <p class="form-error" id="brandFormError" role="alert"></p>
+        </div>
+
+        <div class="drawer-footer">
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-outline" id="cancelBrandModalBtn">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="saveBrandBtn">Guardar Marca</button>
+          </div>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- CHANGE PASSWORD MODAL -->

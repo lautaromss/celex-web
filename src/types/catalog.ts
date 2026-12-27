@@ -38,6 +38,13 @@ export interface Industry {
   name: string;
 }
 
+export interface BrandInput {
+  name: string;
+  description: string | null;
+  website_url: string | null;
+  image_url: string | null;
+}
+
 export interface CatalogData {
   products: Product[];
   categories: ApiCategory[];

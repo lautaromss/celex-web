@@ -1022,3 +1022,209 @@ button:disabled { opacity: .65; cursor: wait; }
   .order-handle { padding: 6px; }
   .order-tools button { width: 40px; height: 40px; }
 }
+
+/* BRANDS MANAGEMENT */
+.brands-toolbar {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.brands-toolbar-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.brands-toolbar-copy p {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+.brand-row {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.brand-row:last-child { border-bottom: none; }
+.brand-row:hover { background: #FAFCFF; }
+
+.brand-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.brand-logo-box {
+  width: 76px;
+  height: 52px;
+  border: 1px solid var(--rule);
+  background: #FFFFFF;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-logo-box img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.brand-no-logo {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-light);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.brand-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.brand-row-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.brand-slug {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 1px 7px;
+  overflow-wrap: anywhere;
+}
+.brand-site-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+.brand-site-link:hover {
+  color: var(--blue-dark);
+  text-decoration: underline;
+}
+.brand-desc-short {
+  font-size: 13px;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* BRAND MODAL & LOGO UPLOAD */
+.admin-modal-wide {
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+.admin-modal-wide form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - 32px);
+}
+.brand-modal-body {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.brand-logo-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--blue);
+  background: var(--blue-tint);
+  flex-wrap: wrap;
+}
+.brand-logo-preview-thumb {
+  width: 84px;
+  height: 56px;
+  border: 1px solid var(--rule);
+  background: #FFFFFF;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-logo-preview-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.brand-logo-preview-info {
+  min-width: 0;
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.brand-logo-meta {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-logo-status {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.brand-logo-status:empty { display: none; }
+.brand-logo-status.error { color: var(--danger); }
+#brandLogoLink summary {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .brands-toolbar .btn { width: 100%; }
+  .brand-row { align-items: stretch; }
+  .brand-row .row-actions { width: 100%; justify-content: flex-end; }
+  .brand-row .row-actions .btn { flex: 1; }
+  .brand-logo-preview-card .btn { width: 100%; }
+}

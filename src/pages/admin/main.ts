@@ -4,6 +4,7 @@ import { categoryPath, hasFamilies } from '../../config/catalogFilters';
 import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
+import { setupBrandsModule } from './brands';
 import { setupCataloguePdf } from './cataloguePdf';
 import { setupPasswordModal } from './passwordModal';
 import { startSession } from './session';
@@ -12,7 +13,7 @@ import { extractPlainText } from '../../utils/sanitize';
 import type { CatalogData, CategoryId, Product, Subcategory } from '../../types/catalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 
-type AdminView = 'products' | 'subcategories' | 'industries' | 'pdf';
+type AdminView = 'products' | 'subcategories' | 'industries' | 'brands' | 'pdf';
 
 interface AdminFilters {
   q: string;
@@ -36,8 +37,9 @@ interface AdminUIState {
 const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
   products: { kicker: '01 / Catálogo · Productos', title: 'Gestión de Productos' },
   subcategories: { kicker: '02 / Taxonomía · Subcategorías', title: 'Gestión de Subcategorías' },
-  pdf: { kicker: '04 / Catálogo · Publicación', title: 'Catálogo PDF' },
   industries: { kicker: '03 / Taxonomía · Industrias', title: 'Gestión de Industrias' },
+  brands: { kicker: '04 / Catálogo · Marcas', title: 'Gestión de Marcas' },
+  pdf: { kicker: '05 / Catálogo · Publicación', title: 'Catálogo PDF' },
 };
 
 let db: CatalogData;
@@ -127,7 +129,8 @@ function syncFilterDropdowns(): void {
     db.brands
       .map((brand) => `<option value="${brand.id}">${escapeHtml(brand.name)}</option>`)
       .join('');
-  fBrand.value = prevBrand;
+  fBrand.value = db.brands.some((brand) => String(brand.id) === prevBrand) ? prevBrand : '';
+  ui.filters.brand = fBrand.value;
 
   const fInd = getById<HTMLSelectElement>('fIndustry');
   const prevInd = fInd.value;
@@ -154,6 +157,7 @@ function renderSummary(): void {
   getById('navCountProducts').textContent = String(db.products.length);
   getById('navCountSubcats').textContent = String(db.subcategories.length);
   getById('navCountIndustries').textContent = String(db.industries.length);
+  getById('navCountBrands').textContent = String(db.brands.length);
 
   getById('kpiBrands').textContent = String(db.brands.length);
   getById('kpiTotal').textContent = String(db.products.length);
@@ -669,6 +673,12 @@ function closeProductDrawer(): void {
 }
 
 const showCataloguePdf = setupCataloguePdf();
+const brandsModule = setupBrandsModule({
+  getCatalog: () => db,
+  reloadCatalog,
+  showToast,
+  getErrorMessage,
+});
 
 function switchView(view: AdminView): void {
   ui.view = view;
@@ -694,6 +704,7 @@ function renderAll(): void {
   renderProducts();
   renderSubcategories();
   renderIndustries();
+  brandsModule.render();
 }
 
 function wireEvents(): void {
@@ -724,7 +735,7 @@ function wireEvents(): void {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !passwordModal.isOpen()) {
+    if (event.key === 'Escape' && !passwordModal.isOpen() && !brandsModule.isModalOpen()) {
       closeProductDrawer();
       closeAdminRail();
     }

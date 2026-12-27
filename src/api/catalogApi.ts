@@ -1,6 +1,6 @@
 import { byPosition, catalogOrder } from '../config/catalogOrder';
 import { categoryPath, hasFamilies } from '../config/catalogFilters';
-import type { CatalogData, CategoryId, Product, ProductInput, Subcategory } from '../types/catalog';
+import type { BrandInput, CatalogData, CategoryId, Product, ProductInput, Subcategory } from '../types/catalog';
 import type { ApiBrand, ApiCategory, ApiIndustry, ApiProduct, ApiTag } from '../types/liveCatalog';
 import { apiClient as api } from './client';
 import { resolveImageUrl } from './liveCatalogApi';
@@ -138,4 +138,22 @@ export const catalogApi = {
     api.post('/industries', { name, slug: slug(name) }),
   updateIndustry: (id: string, input: { name: string }) => api.patch('/industries/' + id, input),
   deleteIndustry: (id: string) => api.delete('/industries/' + id),
+  createBrand: (input: BrandInput) =>
+    api.post<ApiBrand>('/brands', {
+      name: input.name,
+      slug: slug(input.name),
+      description: input.description,
+      website_url: input.website_url,
+      image_url: input.image_url,
+    }),
+  async updateBrand(previous: ApiBrand, input: BrandInput) {
+    const body: Record<string, unknown> = {};
+    if (input.name !== previous.name) body.name = input.name;
+    if (input.description !== (previous.description ?? null)) body.description = input.description;
+    if (input.website_url !== (previous.website_url ?? null)) body.website_url = input.website_url;
+    if (input.image_url !== (previous.image_url ?? null)) body.image_url = input.image_url;
+    if (Object.keys(body).length) await api.patch('/brands/' + previous.id, body);
+  },
+  deleteBrand: (id: number) => api.delete('/brands/' + id),
+  uploadBrandLogo: (file: File) => api.post<{ url: string }>('/images/brands', file),
 };
