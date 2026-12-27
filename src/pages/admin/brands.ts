@@ -259,7 +259,12 @@ export function setupBrandsModule({
     backdrop.hidden = true;
 
     const isFocusable = (el: HTMLElement | null): el is HTMLElement =>
-      Boolean(el && el.isConnected && window.getComputedStyle(el).visibility !== 'hidden');
+      Boolean(
+        el &&
+          el.isConnected &&
+          el.getClientRects().length > 0 &&
+          window.getComputedStyle(el).visibility !== 'hidden',
+      );
     const target = isFocusable(previousFocus) ? previousFocus : newBrandBtn;
     previousFocus = null;
     if (isFocusable(target)) target.focus();
@@ -610,11 +615,21 @@ export function setupBrandsModule({
     }
   });
 
+  function openEditBrand(id: number): boolean {
+    if (submitting) return false;
+    if (isModalOpen() && !closeModal()) return false;
+    const exists = getCatalog().brands.some((item) => item.id === id);
+    if (!exists) return false;
+    openModal(id);
+    return true;
+  }
+
   return {
     render,
     isModalOpen,
     hasUnsavedChanges,
     openModal,
+    openEditBrand,
     closeModal,
   };
 }

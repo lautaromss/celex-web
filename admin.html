@@ -142,7 +142,7 @@
           </div>
 
           <div class="filter-bar">
-            <input type="search" id="fSearch" class="field-input" placeholder="Buscar por nombre, SKU, descripción o características..." aria-label="Buscar producto" />
+            <input type="search" id="fSearch" class="field-input" placeholder="Buscar por nombre, SKU, ID, descripción o características..." aria-label="Buscar producto" />
             <select id="fStatus" class="field-select" aria-label="Filtrar por estado">
               <option value="">Todos los estados</option>
               <option value="draft">Borradores</option>
@@ -161,6 +161,7 @@
             <div class="filter-quick-row" role="group" aria-label="Filtros rápidos">
               <span class="filter-quick-label">Filtros rápidos</span>
               <label class="filter-toggle"><input type="checkbox" id="fFeatured" /> Solo destacados</label>
+              <label class="filter-toggle"><input type="checkbox" id="fMissingImage" /> Sin imagen</label>
             </div>
           </div>
 
@@ -285,7 +286,7 @@
             <div class="tax-panel-head"><h3>Datos de publicación</h3></div>
             <dl class="pdf-facts" id="pdfFacts"></dl>
             <details class="pdf-extra">
-              <summary>Versiones, uso e imágenes faltantes</summary>
+              <summary id="pdfExtraSummary">Versiones, uso e imágenes faltantes</summary>
               <dl class="pdf-facts" id="pdfMetrics"></dl>
             </details>
           </div>

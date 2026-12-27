@@ -439,10 +439,96 @@ body {
 .pdf-facts dt { font-size: 13px; color: var(--ink-muted); }
 .pdf-facts dd { margin-top: 3px; font-weight: 600; overflow-wrap: anywhere; }
 .pdf-extra { border-top: 1px solid var(--rule); }
-.pdf-extra summary { cursor: pointer; padding: 14px 20px; color: var(--blue); font-weight: 600; }
+.pdf-extra summary {
+  cursor: pointer;
+  padding: 14px 20px;
+  color: var(--blue);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.pdf-extra summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.pdf-summary-counts {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #754308;
+  background: #FFF6E6;
+  border: 1px solid rgba(245, 162, 46, 0.55);
+  padding: 2px 8px;
+  margin-left: 4px;
+  vertical-align: baseline;
+}
 .pdf-extra .pdf-facts { padding-top: 0; }
+.pdf-fact-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.pdf-missing-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  font-weight: 500;
+  min-width: 0;
+}
+.pdf-missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.pdf-missing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid rgba(1, 89, 161, 0.35);
+  background: var(--blue-tint);
+  color: var(--blue-dark);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.pdf-missing-chip:hover {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #FFFFFF;
+}
+.pdf-missing-chip:focus-visible {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: 2px;
+}
+.pdf-missing-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.pdf-missing-filter-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.pdf-missing-ids {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
 @media (max-width: 520px) {
   .pdf-actions .btn { width: 100%; white-space: normal; }
+  .pdf-missing-chip { min-height: 40px; }
+  .pdf-missing-filter-btn { width: 100%; white-space: normal; }
 }
 
 /* FILTER BAR */

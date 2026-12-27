@@ -29,6 +29,7 @@ interface AdminFilters {
   brand: string;
   ind: string;
   featured: boolean;
+  missingImage: boolean;
 }
 
 interface AdminUIState {
@@ -94,7 +95,7 @@ const ui: AdminUIState = {
   draftCategory: 'medicion',
   draftSubcats: new Set<string>(),
   draftIndustries: new Set<string>(),
-  filters: { q: '', status: '', cat: '', brand: '', ind: '', featured: false },
+  filters: { q: '', status: '', cat: '', brand: '', ind: '', featured: false, missingImage: false },
 };
 
 let toastTimer: number | undefined;
@@ -232,13 +233,14 @@ function getFilteredProducts(): Product[] {
     if (ui.filters.status && ui.filters.status !== (product.published ? 'published' : 'draft'))
       return false;
     if (ui.filters.featured && !product.featured) return false;
+    if (ui.filters.missingImage && product.image) return false;
     if (ui.filters.cat === 'none' ? product.source.category_ids.length > 0 :
         ui.filters.cat && !product.source.category_ids.some(id => branch.has(id))) return false;
     if (ui.filters.brand && product.brand !== ui.filters.brand) return false;
     if (ui.filters.ind && !product.industries.includes(ui.filters.ind)) return false;
     if (query) {
       const hay =
-        `${product.sku} ${product.name} ${product.slug} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
+        `#${product.id} ${product.id} ${product.sku} ${product.name} ${product.slug} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
@@ -247,9 +249,9 @@ function getFilteredProducts(): Product[] {
 
 function renderProducts(): void {
   const list = getFilteredProducts();
-  const { cat, q, brand, ind, status, featured } = ui.filters;
+  const { cat, q, brand, ind, status, featured, missingImage } = ui.filters;
   const leaf = db.subcategories.find(s => s.id === cat);
-  const filtered = Boolean(q.trim() || brand || ind || status || featured);
+  const filtered = Boolean(q.trim() || brand || ind || status || featured || missingImage);
   const complete = leaf && !filtered && list.every(p => p.source.category_ids.length === 1);
   const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, list.length) : '';
   const group = db.categories.find(c => c.id === Number(cat));
@@ -986,12 +988,57 @@ function closeProductDrawer(force = false): boolean {
   return true;
 }
 
-const showCataloguePdf = setupCataloguePdf();
 const brandsModule = setupBrandsModule({
   getCatalog: () => db,
   reloadCatalog,
   showToast,
   getErrorMessage,
+});
+
+const showCataloguePdf = setupCataloguePdf({
+  getCatalog: () => db,
+  onEditProduct: (id) => {
+    if (!db?.products.some((item) => item.id === id)) {
+      showToast('Producto no encontrado', `El producto #${id} no figura en el catálogo actual.`);
+      return;
+    }
+    if (isProductDrawerOpen() && !closeProductDrawer()) return;
+    if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    switchView('products');
+    openProductDrawer(id);
+  },
+  onEditBrand: (id) => {
+    if (!db?.brands.some((item) => item.id === id)) {
+      showToast('Marca no encontrada', `La marca #${id} no figura en el catálogo actual.`);
+      return;
+    }
+    if (isProductDrawerOpen() && !closeProductDrawer()) return;
+    if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    switchView('brands');
+    brandsModule.openEditBrand(id);
+  },
+  onFilterMissingImages: () => {
+    if (isProductDrawerOpen() && !closeProductDrawer()) return;
+    if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    ui.filters = {
+      q: '',
+      status: 'published',
+      cat: '',
+      brand: '',
+      ind: '',
+      featured: false,
+      missingImage: true,
+    };
+    getById<HTMLInputElement>('fSearch').value = '';
+    getById<HTMLSelectElement>('fStatus').value = 'published';
+    getById<HTMLSelectElement>('fCategory').value = '';
+    getById<HTMLSelectElement>('fBrand').value = '';
+    getById<HTMLSelectElement>('fIndustry').value = '';
+    getById<HTMLInputElement>('fFeatured').checked = false;
+    getById<HTMLInputElement>('fMissingImage').checked = true;
+    switchView('products');
+    renderProducts();
+  },
 });
 
 function switchView(view: AdminView): void {
@@ -1276,6 +1323,7 @@ function wireEvents(): void {
   const fBrand = getById<HTMLSelectElement>('fBrand');
   const fIndustry = getById<HTMLSelectElement>('fIndustry');
   const fFeatured = getById<HTMLInputElement>('fFeatured');
+  const fMissingImage = getById<HTMLInputElement>('fMissingImage');
 
   fSearch.addEventListener('input', () => {
     ui.filters.q = fSearch.value;
@@ -1297,14 +1345,19 @@ function wireEvents(): void {
     ui.filters.featured = fFeatured.checked;
     renderProducts();
   });
+  fMissingImage.addEventListener('change', () => {
+    ui.filters.missingImage = fMissingImage.checked;
+    renderProducts();
+  });
   getById('fClear').addEventListener('click', () => {
-    ui.filters = { q: '', status: '', cat: '', brand: '', ind: '', featured: false };
+    ui.filters = { q: '', status: '', cat: '', brand: '', ind: '', featured: false, missingImage: false };
     fSearch.value = '';
     fStatus.value = '';
     fCategory.value = '';
     fBrand.value = '';
     fIndustry.value = '';
     fFeatured.checked = false;
+    fMissingImage.checked = false;
     renderProducts();
   });
 }
