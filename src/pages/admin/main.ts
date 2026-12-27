@@ -10,6 +10,12 @@ import { setupPasswordModal } from './passwordModal';
 import { startSession } from './session';
 import { ApiError } from '../../api/client';
 import { extractPlainText } from '../../utils/sanitize';
+import {
+  isValidSlug,
+  SLUG_FORMAT_ERROR,
+  slugify,
+  subcategorySlugPrefix,
+} from '../../utils/slug';
 import type { CatalogData, CategoryId, Product, Subcategory } from '../../types/catalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 
@@ -44,6 +50,7 @@ const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
 
 interface ProductDraftSnapshot {
   name: string;
+  slug: string;
   sku: string;
   brand: string;
   description: string;
@@ -60,6 +67,7 @@ const UNSAVED_CONFIRM_MESSAGE = 'Tenés cambios sin guardar. ¿Descartarlos y ce
 let db: CatalogData;
 let taxonomy: ReturnType<typeof productTaxonomy> | undefined;
 let productInitialSnapshot: ProductDraftSnapshot | null = null;
+let productSlugManual = false;
 
 function categoryName(id: string) {
   return categoryPath(db.categories, Number(id)).slice(1).map(c => c.name).join(' › ');
@@ -97,10 +105,13 @@ function showToast(title: string, msg: string): void {
   toastTimer = window.setTimeout(() => toast.classList.remove('show'), 3200);
 }
 
-function getErrorMessage(error: unknown, fallback: string): string {
+function getErrorMessage(error: unknown, fallback: string, conflictMessage?: string): string {
   if (error instanceof ApiError) {
     if (error.status === 409)
-      return 'Ya existe un registro con ese identificador o tiene relaciones pendientes.';
+      return (
+        conflictMessage ??
+        'Ya existe un registro con ese identificador o tiene relaciones pendientes.'
+      );
     if (error.status === 400) return 'Revisá los campos, la longitud del texto y las URL.';
     if (error.status === 401)
       return 'Tu sesión venció. Copiá tus cambios y recargá para volver a iniciar sesión.';
@@ -200,7 +211,7 @@ function getFilteredProducts(): Product[] {
     if (ui.filters.ind && !product.industries.includes(ui.filters.ind)) return false;
     if (query) {
       const hay =
-        `${product.sku} ${product.name} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
+        `${product.sku} ${product.name} ${product.slug} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
@@ -340,9 +351,34 @@ function parentChoices(selected?: number, family?: boolean) {
   }).join('');
 }
 
+function computeNewSubcatSlug(name: string, parentId: number, customSlug: string): string {
+  const custom = customSlug.trim();
+  if (custom) return custom;
+  if (!name.trim() || !db) return '';
+  const parentFamily = db.families.find((f) => Number(f.id) === parentId);
+  const prefix = subcategorySlugPrefix(hasFamilies(db.categories), parentFamily?.slug);
+  return slugify(prefix + name);
+}
+
+function syncNewSubcatSlugPreview(): void {
+  const name = getById<HTMLInputElement>('newSubcatName').value;
+  const parent = Number(getById<HTMLSelectElement>('newSubcatCat').value);
+  const custom = getById<HTMLInputElement>('newSubcatSlug').value;
+  const preview = computeNewSubcatSlug(name, parent, custom);
+  getById('newSubcatSlugPreview').innerHTML = `URL pública: <code>/catalogo/${escapeHtml(preview || '—')}</code>`;
+}
+
+function syncNewIndustrySlugPreview(): void {
+  const name = getById<HTMLInputElement>('newIndustryName').value;
+  const custom = getById<HTMLInputElement>('newIndustrySlug').value.trim();
+  const preview = custom || slugify(name);
+  getById('newIndustrySlugPreview').innerHTML = `URL pública: <code>/catalogo?industry=${escapeHtml(preview || '—')}</code>`;
+}
+
 function renderSubcategories(): void {
   const addParent = getById<HTMLSelectElement>('newSubcatCat');
   addParent.innerHTML = parentChoices(Number(addParent.value) || Number(db.families[0]?.id));
+  syncNewSubcatSlugPreview();
   const med = db.subcategories.filter((s) => s.category === 'medicion');
   const opt = db.subcategories.filter((s) => s.category === 'optica');
   getById('subCountMedicion').textContent = `${med.length} subcategorías`;
@@ -369,12 +405,28 @@ function renderSubcategories(): void {
 
         if (ui.editingSubcatId === sc.id) {
           return `
-            <div class="tax-row">
+            <div class="tax-row tax-row-editing">
               <div class="inline-edit-wrap">
-                <input type="text" class="field-input" id="editSubName" aria-label="Nombre" value="${escapeHtml(sc.name)}" />
-                <select class="field-select" id="editSubCat" aria-label="Categoría padre">
-                  ${parentChoices(sc.parentId, family)}
-                </select>
+                <div class="inline-edit-fields">
+                  <input type="text" class="field-input" id="editSubName" aria-label="Nombre de subcategoría" value="${escapeHtml(sc.name)}" />
+                  <select class="field-select" id="editSubCat" aria-label="Categoría padre">
+                    ${parentChoices(sc.parentId, family)}
+                  </select>
+                  <input
+                    type="text"
+                    class="field-input field-mono"
+                    id="editSubSlug"
+                    maxlength="200"
+                    autocapitalize="none"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Slug de subcategoría"
+                    value="${escapeHtml(sc.slug)}"
+                  />
+                </div>
+                <p class="slug-warn inline-slug-warn" id="editSubSlugWarn" hidden>
+                  Cambiar el slug modifica la URL pública (<code>/catalogo/${escapeHtml(sc.slug)}</code>) y puede romper enlaces existentes.
+                </p>
               </div>
               <div class="row-actions">
                 <button type="button" class="btn btn-primary btn-sm" data-save-sub="${escapeHtml(sc.id)}">Guardar</button>
@@ -389,7 +441,10 @@ function renderSubcategories(): void {
             ${ui.editingSubcatId ? '' : orderTools(sc.name, index, peers.length)}
             <div class="tax-row-info">
               <span class="tax-idx">${family ? '▾' : String(index + 1).padStart(2, '0')}</span>
-              <span class="tax-name">${escapeHtml(sc.name)}</span>
+              <div class="tax-name-block">
+                <span class="tax-name">${escapeHtml(sc.name)}</span>
+                <span class="tax-slug">${escapeHtml(sc.slug)}</span>
+              </div>
               <span class="tax-usage">${count} ${count === 1 ? 'prod.' : 'prods.'}</span>
             </div>
             <div class="row-actions">
@@ -414,6 +469,20 @@ function renderSubcategories(): void {
     }),
   );
 
+  const editSubSlug = document.getElementById('editSubSlug') as HTMLInputElement | null;
+  const editSubSlugWarn = document.getElementById('editSubSlugWarn');
+  if (editSubSlug && editSubSlugWarn && ui.editingSubcatId) {
+    const current = [...db.families, ...db.subcategories].find((item) => item.id === ui.editingSubcatId);
+    if (current) {
+      editSubSlug.addEventListener('input', () => {
+        const changed = editSubSlug.value.trim() !== current.slug;
+        editSubSlugWarn.hidden = !changed;
+        if (changed) editSubSlug.setAttribute('aria-describedby', 'editSubSlugWarn');
+        else editSubSlug.removeAttribute('aria-describedby');
+      });
+    }
+  }
+
   document.getElementById('cancelEditSub')?.addEventListener('click', () => {
     ui.editingSubcatId = null;
     renderSubcategories();
@@ -422,12 +491,26 @@ function renderSubcategories(): void {
   queryAll<HTMLButtonElement>('[data-save-sub]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.saveSub;
-      const newName = getById<HTMLInputElement>('editSubName').value.trim();
+      const sc = [...db.families, ...db.subcategories].find((item) => item.id === id);
+      const nameEl = getById<HTMLInputElement>('editSubName');
+      const slugEl = getById<HTMLInputElement>('editSubSlug');
+      const newName = nameEl.value.trim();
       const newCat = Number(getById<HTMLSelectElement>('editSubCat').value);
-      if (!id || !newName) return;
+      const newSlug = slugEl.value.trim();
+      if (!sc) return;
+      if (!newName) {
+        showToast('Nombre obligatorio', 'Completá el nombre de la subcategoría.');
+        nameEl.focus();
+        return;
+      }
+      if (!newSlug || !isValidSlug(newSlug)) {
+        showToast('Slug inválido', SLUG_FORMAT_ERROR);
+        slugEl.focus();
+        return;
+      }
 
       try {
-        await catalogApi.updateSubcategory(id, newName, newCat);
+        await catalogApi.updateSubcategory(sc, { name: newName, parent_id: newCat, slug: newSlug });
         ui.editingSubcatId = null;
         await reloadCatalog();
         showToast(
@@ -437,7 +520,11 @@ function renderSubcategories(): void {
       } catch (error) {
         showToast(
           'No se pudo actualizar',
-          getErrorMessage(error, 'Error al actualizar la subcategoría.'),
+          getErrorMessage(
+            error,
+            'Error al actualizar la subcategoría.',
+            'Ya existe una subcategoría con ese slug. Probá ingresando un slug diferente.',
+          ),
         );
       }
     }),
@@ -471,16 +558,33 @@ function renderSubcategories(): void {
 }
 
 function renderIndustries(): void {
+  syncNewIndustrySlugPreview();
   getById('indTotalBadge').textContent = `${db.industries.length} rubros`;
   getById('industriesManageList').innerHTML = db.industries
     .map((ind, idx) => {
       const count = db.products.filter((p) => p.industries.includes(ind.id)).length;
       if (ui.editingIndustryId === ind.id) {
         return `
-          <div class="tax-row">
+          <div class="tax-row tax-row-editing">
             <div class="inline-edit-wrap">
-              <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
-              <input type="text" class="field-input" id="editIndName" value="${escapeHtml(ind.name)}" />
+              <div class="inline-edit-fields">
+                <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
+                <input type="text" class="field-input" id="editIndName" aria-label="Nombre de industria" value="${escapeHtml(ind.name)}" />
+                <input
+                  type="text"
+                  class="field-input field-mono"
+                  id="editIndSlug"
+                  maxlength="200"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-label="Slug de industria"
+                  value="${escapeHtml(ind.slug)}"
+                />
+              </div>
+              <p class="slug-warn inline-slug-warn" id="editIndSlugWarn" hidden>
+                Cambiar el slug modifica la URL pública (<code>/catalogo?industry=${escapeHtml(ind.slug)}</code>) y puede romper enlaces existentes.
+              </p>
             </div>
             <div class="row-actions">
               <button type="button" class="btn btn-primary btn-sm" data-save-ind="${escapeHtml(ind.id)}">Guardar</button>
@@ -495,7 +599,10 @@ function renderIndustries(): void {
           ${ui.editingIndustryId ? '' : orderTools(ind.name, idx, db.industries.length)}
           <div class="tax-row-info">
             <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
-            <span class="tax-name">${escapeHtml(ind.name)}</span>
+            <div class="tax-name-block">
+              <span class="tax-name">${escapeHtml(ind.name)}</span>
+              <span class="tax-slug">${escapeHtml(ind.slug)}</span>
+            </div>
             <span class="tax-usage">${count} ${count === 1 ? 'producto' : 'productos'}</span>
           </div>
           <div class="row-actions">
@@ -516,6 +623,20 @@ function renderIndustries(): void {
     }),
   );
 
+  const editIndSlug = document.getElementById('editIndSlug') as HTMLInputElement | null;
+  const editIndSlugWarn = document.getElementById('editIndSlugWarn');
+  if (editIndSlug && editIndSlugWarn && ui.editingIndustryId) {
+    const current = db.industries.find((item) => item.id === ui.editingIndustryId);
+    if (current) {
+      editIndSlug.addEventListener('input', () => {
+        const changed = editIndSlug.value.trim() !== current.slug;
+        editIndSlugWarn.hidden = !changed;
+        if (changed) editIndSlug.setAttribute('aria-describedby', 'editIndSlugWarn');
+        else editIndSlug.removeAttribute('aria-describedby');
+      });
+    }
+  }
+
   document.getElementById('cancelEditInd')?.addEventListener('click', () => {
     ui.editingIndustryId = null;
     renderIndustries();
@@ -524,18 +645,36 @@ function renderIndustries(): void {
   queryAll<HTMLButtonElement>('[data-save-ind]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.saveInd;
-      const newName = getById<HTMLInputElement>('editIndName').value.trim();
-      if (!id || !newName) return;
+      const ind = db.industries.find((item) => item.id === id);
+      const nameEl = getById<HTMLInputElement>('editIndName');
+      const slugEl = getById<HTMLInputElement>('editIndSlug');
+      const newName = nameEl.value.trim();
+      const newSlug = slugEl.value.trim();
+      if (!ind) return;
+      if (!newName) {
+        showToast('Nombre obligatorio', 'Completá el nombre de la industria.');
+        nameEl.focus();
+        return;
+      }
+      if (!newSlug || !isValidSlug(newSlug)) {
+        showToast('Slug inválido', SLUG_FORMAT_ERROR);
+        slugEl.focus();
+        return;
+      }
 
       try {
-        await catalogApi.updateIndustry(id, { name: newName });
+        await catalogApi.updateIndustry(ind, { name: newName, slug: newSlug });
         ui.editingIndustryId = null;
         await reloadCatalog();
         showToast('Industria actualizada', `"${newName}" fue actualizada en todo el catálogo.`);
       } catch (error) {
         showToast(
           'No se pudo actualizar',
-          getErrorMessage(error, 'Error al actualizar la industria.'),
+          getErrorMessage(
+            error,
+            'Error al actualizar la industria.',
+            'Ya existe una industria con ese slug. Probá ingresando un slug diferente.',
+          ),
         );
       }
     }),
@@ -639,9 +778,28 @@ function sameList(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
+function syncProductSlugUI(): void {
+  const slugInput = getById<HTMLInputElement>('pSlug');
+  const preview = getById('pSlugPreview');
+  const warn = getById('pSlugWarn');
+  const value = slugInput.value.trim();
+  preview.innerHTML = `URL pública: <code>/producto/${escapeHtml(value || '—')}</code>`;
+  const existing =
+    ui.editingProductId !== null
+      ? db.products.find((item) => item.id === ui.editingProductId)
+      : undefined;
+  const showWarn = Boolean(existing && value !== existing.source.slug);
+  warn.hidden = !showWarn;
+  slugInput.setAttribute(
+    'aria-describedby',
+    showWarn ? 'pSlugPreview pSlugWarn' : 'pSlugPreview',
+  );
+}
+
 function captureProductSnapshot(): ProductDraftSnapshot {
   return {
     name: getById<HTMLInputElement>('pName').value,
+    slug: getById<HTMLInputElement>('pSlug').value,
     sku: getById<HTMLInputElement>('pSku').value,
     brand: getById<HTMLSelectElement>('pBrand').value,
     description: getById<HTMLTextAreaElement>('pDescription').value,
@@ -662,6 +820,7 @@ function hasProductUnsavedChanges(): boolean {
   if (!isProductDrawerOpen() || !productInitialSnapshot) return false;
   const snap = productInitialSnapshot;
   if (getById<HTMLInputElement>('pName').value !== snap.name) return true;
+  if (getById<HTMLInputElement>('pSlug').value !== snap.slug) return true;
   if (getById<HTMLInputElement>('pSku').value !== snap.sku) return true;
   if (getById<HTMLSelectElement>('pBrand').value !== snap.brand) return true;
   if (getById<HTMLTextAreaElement>('pDescription').value !== snap.description) return true;
@@ -685,14 +844,26 @@ function hasInlineTaxonomyUnsavedChanges(): boolean {
     const sc = [...db.families, ...db.subcategories].find((item) => item.id === ui.editingSubcatId);
     const nameEl = document.getElementById('editSubName') as HTMLInputElement | null;
     const catEl = document.getElementById('editSubCat') as HTMLSelectElement | null;
+    const slugEl = document.getElementById('editSubSlug') as HTMLInputElement | null;
     if (sc && nameEl && catEl) {
-      if (nameEl.value.trim() !== sc.name || Number(catEl.value) !== sc.parentId) return true;
+      if (
+        nameEl.value.trim() !== sc.name ||
+        Number(catEl.value) !== sc.parentId ||
+        (slugEl && slugEl.value.trim() !== sc.slug)
+      ) {
+        return true;
+      }
     }
   }
   if (ui.editingIndustryId) {
     const ind = db.industries.find((item) => item.id === ui.editingIndustryId);
     const nameEl = document.getElementById('editIndName') as HTMLInputElement | null;
-    if (ind && nameEl && nameEl.value.trim() !== ind.name) return true;
+    const slugEl = document.getElementById('editIndSlug') as HTMLInputElement | null;
+    if (ind && nameEl) {
+      if (nameEl.value.trim() !== ind.name || (slugEl && slugEl.value.trim() !== ind.slug)) {
+        return true;
+      }
+    }
   }
   return false;
 }
@@ -705,6 +876,7 @@ function openProductDrawer(productId: number | null = null): void {
   getById<HTMLInputElement>('pFeatured').checked = existing?.featured ?? false;
 
   const pName = getById<HTMLInputElement>('pName');
+  const pSlug = getById<HTMLInputElement>('pSlug');
   const pSku = getById<HTMLInputElement>('pSku');
   const pBrand = getById<HTMLSelectElement>('pBrand');
   const pDescription = getById<HTMLTextAreaElement>('pDescription');
@@ -717,6 +889,8 @@ function openProductDrawer(productId: number | null = null): void {
     getById('drawerHeading').textContent = 'Modificar Producto';
     getById('saveProductBtn').textContent = 'Guardar Cambios';
     pName.value = p.name;
+    pSlug.value = p.source.slug;
+    productSlugManual = true;
     pSku.value = p.sku;
     pBrand.value = p.brand;
     pDescription.value = p.description;
@@ -729,6 +903,8 @@ function openProductDrawer(productId: number | null = null): void {
     getById('drawerHeading').textContent = 'Cargar Nuevo Instrumento';
     getById('saveProductBtn').textContent = 'Crear Producto';
     pName.value = '';
+    pSlug.value = '';
+    productSlugManual = false;
     pSku.value = '';
     pBrand.value = '';
     pDescription.value = '';
@@ -738,6 +914,7 @@ function openProductDrawer(productId: number | null = null): void {
     ui.draftIndustries = new Set<string>();
   }
 
+  syncProductSlugUI();
   productGallery.reset(existing?.source.images ?? []);
   syncCategoryRadioUI();
   taxonomy = hasFamilies(db.categories) ? productTaxonomy(db, existing) : undefined;
@@ -757,6 +934,8 @@ function closeProductDrawer(force = false): boolean {
     if (!window.confirm(UNSAVED_CONFIRM_MESSAGE)) return false;
   }
   productInitialSnapshot = null;
+  productSlugManual = false;
+  ui.editingProductId = null;
   taxonomy = undefined;
   productGallery.reset([]);
   getById('productDrawerBackdrop').classList.remove('open');
@@ -853,10 +1032,27 @@ function wireEvents(): void {
     },
   );
 
+  // Product slug auto-sync & preview
+  const pNameInput = getById<HTMLInputElement>('pName');
+  const pSlugInput = getById<HTMLInputElement>('pSlug');
+  pNameInput.addEventListener('input', () => {
+    if (ui.editingProductId === null && !productSlugManual) {
+      pSlugInput.value = slugify(pNameInput.value);
+      syncProductSlugUI();
+    }
+  });
+  pSlugInput.addEventListener('input', () => {
+    if (ui.editingProductId === null) {
+      productSlugManual = pSlugInput.value.trim().length > 0;
+    }
+    syncProductSlugUI();
+  });
+
   // Save product
   getById<HTMLFormElement>('productForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const name = getById<HTMLInputElement>('pName').value.trim();
+    const name = pNameInput.value.trim();
+    const slug = pSlugInput.value.trim();
     const sku = getById<HTMLInputElement>('pSku').value.trim();
     const brand = getById<HTMLSelectElement>('pBrand').value;
     const description = getById<HTMLTextAreaElement>('pDescription').value;
@@ -867,6 +1063,18 @@ function wireEvents(): void {
 
     if (!name) {
       getById('formError').textContent = 'Completá el nombre del producto.';
+      pNameInput.focus();
+      return;
+    }
+    if (!slug) {
+      getById('formError').textContent =
+        'Completá el slug del producto (solo letras minúsculas, números y guiones).';
+      pSlugInput.focus();
+      return;
+    }
+    if (!isValidSlug(slug)) {
+      getById('formError').textContent = SLUG_FORMAT_ERROR;
+      pSlugInput.focus();
       return;
     }
     const existing = db.products.find((item) => item.id === ui.editingProductId);
@@ -882,6 +1090,7 @@ function wireEvents(): void {
 
     const payload = {
       name,
+      slug,
       sku,
       brand,
       description,
@@ -914,7 +1123,11 @@ function wireEvents(): void {
         showToast('Producto creado', `${sku} — ${name} se agregó al catálogo.`);
       }
     } catch (error) {
-      getById('formError').textContent = getErrorMessage(error, 'No se pudo guardar el producto.');
+      getById('formError').textContent = getErrorMessage(
+        error,
+        'No se pudo guardar el producto.',
+        'Ya existe un producto con ese slug o SKU. Podés editar el campo Slug / URL sin cambiar el nombre del producto.',
+      );
       return;
     } finally {
       save.disabled = form.inert = false;
@@ -927,19 +1140,33 @@ function wireEvents(): void {
   });
 
   // Add subcategory
+  getById<HTMLInputElement>('newSubcatName').addEventListener('input', syncNewSubcatSlugPreview);
+  getById<HTMLSelectElement>('newSubcatCat').addEventListener('change', syncNewSubcatSlugPreview);
+  getById<HTMLInputElement>('newSubcatSlug').addEventListener('input', syncNewSubcatSlugPreview);
+
   getById<HTMLFormElement>('addSubcatForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const nameInput = getById<HTMLInputElement>('newSubcatName');
     const catSelect = getById<HTMLSelectElement>('newSubcatCat');
+    const slugInput = getById<HTMLInputElement>('newSubcatSlug');
     const name = nameInput.value.trim();
     const parent = Number(catSelect.value);
+    const customSlug = slugInput.value.trim();
     if (!name) return;
 
+    if (customSlug && !isValidSlug(customSlug)) {
+      showToast('Slug inválido', SLUG_FORMAT_ERROR);
+      slugInput.focus();
+      return;
+    }
+
     try {
-      const prefix = !hasFamilies(db.categories) ? '' :
-        db.families.some(f => Number(f.id) === parent) ? 'tipo-' + parent + '-' : 'familia-';
-      await catalogApi.createSubcategory(name, parent, prefix);
+      const parentFamily = db.families.find((f) => Number(f.id) === parent);
+      const prefix = subcategorySlugPrefix(hasFamilies(db.categories), parentFamily?.slug);
+      await catalogApi.createSubcategory(name, parent, prefix, customSlug || undefined);
       nameInput.value = '';
+      slugInput.value = '';
+      syncNewSubcatSlugPreview();
       await reloadCatalog();
       showToast(
         'Subcategoría agregada',
@@ -948,25 +1175,49 @@ function wireEvents(): void {
     } catch (error) {
       showToast(
         'Subcategoría no agregada',
-        getErrorMessage(error, 'Error al crear la subcategoría.'),
+        getErrorMessage(
+          error,
+          'Error al crear la subcategoría.',
+          'Ya existe una subcategoría con ese slug. Podés ingresar un slug alternativo en el campo opcional.',
+        ),
       );
     }
   });
 
   // Add industry
+  getById<HTMLInputElement>('newIndustryName').addEventListener('input', syncNewIndustrySlugPreview);
+  getById<HTMLInputElement>('newIndustrySlug').addEventListener('input', syncNewIndustrySlugPreview);
+
   getById<HTMLFormElement>('addIndustryForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const nameInput = getById<HTMLInputElement>('newIndustryName');
+    const slugInput = getById<HTMLInputElement>('newIndustrySlug');
     const name = nameInput.value.trim();
+    const customSlug = slugInput.value.trim();
     if (!name) return;
 
+    if (customSlug && !isValidSlug(customSlug)) {
+      showToast('Slug inválido', SLUG_FORMAT_ERROR);
+      slugInput.focus();
+      return;
+    }
+
     try {
-      await catalogApi.createIndustry({ name });
+      await catalogApi.createIndustry({ name, slug: customSlug || undefined });
       nameInput.value = '';
+      slugInput.value = '';
+      syncNewIndustrySlugPreview();
       await reloadCatalog();
       showToast('Industria agregada', `"${name}" ahora puede asignarse a los productos.`);
     } catch (error) {
-      showToast('Industria no agregada', getErrorMessage(error, 'Error al crear la industria.'));
+      showToast(
+        'Industria no agregada',
+        getErrorMessage(
+          error,
+          'Error al crear la industria.',
+          'Ya existe una industria con ese slug. Podés ingresar un slug alternativo en el campo opcional.',
+        ),
+      );
     }
   });
 

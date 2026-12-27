@@ -187,14 +187,16 @@
         <section class="view-panel" id="view-subcategories" aria-label="Gestión de subcategorías" hidden>
           <form class="tax-add-bar" id="addSubcatForm">
             <h2>Agregar familia o subcategoría</h2>
-            <div class="tax-form-row">
+            <div class="tax-form-row tax-form-row-subcat">
               <input type="text" id="newSubcatName" class="field-input" aria-label="Nombre de la nueva subcategoría" placeholder="Ej. Estaciones Meteorológicas, Microscopios Digitales..." required />
               <select id="newSubcatCat" class="field-select" aria-label="Categoría padre">
                 <option value="medicion">Instrumentos de Medición</option>
                 <option value="optica">Instrumentos Ópticos</option>
               </select>
+              <input type="text" id="newSubcatSlug" class="field-input field-mono" maxlength="200" autocapitalize="none" autocomplete="off" spellcheck="false" aria-label="Slug personalizado de subcategoría (opcional)" placeholder="Slug opcional (automático)" />
               <button type="submit" class="btn btn-primary">+ Agregar</button>
             </div>
+            <p class="tax-slug-hint" id="newSubcatSlugPreview">URL pública: <code>/catalogo/—</code></p>
           </form>
 
           <p class="order-note">Arrastrá las familias dentro de su categoría y las subcategorías dentro de su familia. También podés usar las flechas. Cada cambio se guarda automáticamente.</p>
@@ -221,10 +223,12 @@
         <section class="view-panel" id="view-industries" aria-label="Gestión de industrias" hidden>
           <form class="tax-add-bar" id="addIndustryForm">
             <h2>Agregar nueva industria / rubro</h2>
-            <div class="tax-form-row single">
+            <div class="tax-form-row tax-form-row-industry">
               <input type="text" id="newIndustryName" class="field-input" aria-label="Nombre de la nueva industria o rubro" placeholder="Ej. Energías renovables, Construcción y arquitectura..." required />
+              <input type="text" id="newIndustrySlug" class="field-input field-mono" maxlength="200" autocapitalize="none" autocomplete="off" spellcheck="false" aria-label="Slug personalizado de industria (opcional)" placeholder="Slug opcional (automático)" />
               <button type="submit" class="btn btn-primary">+ Agregar Industria</button>
             </div>
+            <p class="tax-slug-hint" id="newIndustrySlugPreview">URL pública: <code>/catalogo?industry=—</code></p>
           </form>
 
           <p class="order-note">Arrastrá una industria o usá las flechas para cambiar su posición. Cada cambio se guarda automáticamente.</p>
@@ -308,12 +312,31 @@
             </div>
             <div class="form-field">
               <label for="pSku">Código / SKU</label>
-              <input type="text" id="pSku" class="field-input" placeholder="Ej. TFA 30.3039.IT" style="font-family:var(--font-mono);" />
+              <input type="text" id="pSku" class="field-input field-mono" placeholder="Ej. TFA 30.3039.IT" />
             </div>
           </div>
-          <div class="form-field">
-            <label for="pBrand">Marca</label>
-            <select id="pBrand" class="field-select"></select>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="pSlug">Slug / URL *</label>
+              <input
+                type="text"
+                id="pSlug"
+                class="field-input field-mono"
+                maxlength="200"
+                autocapitalize="none"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="ej-klimalogg-pro"
+                aria-describedby="pSlugPreview"
+                required
+              />
+              <span class="hint slug-preview" id="pSlugPreview">URL pública: <code>/producto/—</code></span>
+              <span class="slug-warn" id="pSlugWarn" hidden>Cambiar el slug modifica la URL pública y puede romper enlaces existentes.</span>
+            </div>
+            <div class="form-field">
+              <label for="pBrand">Marca</label>
+              <select id="pBrand" class="field-select"></select>
+            </div>
           </div>
           <div class="publish-options">
             <label><input type="checkbox" id="pPublished" /> Publicado</label>
@@ -433,6 +456,25 @@
               placeholder="Ej. TFA Germany, Luft, Galileo Italy..."
               required
             />
+          </div>
+
+          <div class="form-field">
+            <label for="brandSlug">Slug / URL *</label>
+            <input
+              type="text"
+              id="brandSlug"
+              name="brandSlug"
+              class="field-input field-mono"
+              maxlength="200"
+              autocapitalize="none"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="ej-tfa-germany"
+              aria-describedby="brandSlugPreview"
+              required
+            />
+            <span class="hint slug-preview" id="brandSlugPreview">URL pública: <code>/catalogo?brand=—</code></span>
+            <span class="slug-warn" id="brandSlugWarn" hidden>Cambiar el slug modifica la URL pública y puede romper enlaces existentes.</span>
           </div>
 
           <div class="form-field">

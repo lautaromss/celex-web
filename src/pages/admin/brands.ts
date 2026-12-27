@@ -5,6 +5,7 @@ import type { BrandInput, CatalogData } from '../../types/catalog';
 import type { ApiBrand } from '../../types/liveCatalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 import { extractPlainText } from '../../utils/sanitize';
+import { isValidSlug, SLUG_FORMAT_ERROR, slugify } from '../../utils/slug';
 
 interface LogoDraft {
   previewSrc: string;
@@ -15,6 +16,7 @@ interface LogoDraft {
 
 interface BrandDraftSnapshot {
   name: string;
+  slug: string;
   website: string;
   description: string;
   logoUrl: string | null;
@@ -26,7 +28,7 @@ interface BrandsModuleOptions {
   getCatalog: () => CatalogData;
   reloadCatalog: () => Promise<void>;
   showToast: (title: string, msg: string) => void;
-  getErrorMessage: (error: unknown, fallback: string) => string;
+  getErrorMessage: (error: unknown, fallback: string, conflictMessage?: string) => string;
 }
 
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -78,6 +80,9 @@ export function setupBrandsModule({
   const saveBtn = getById<HTMLButtonElement>('saveBrandBtn');
 
   const nameInput = getById<HTMLInputElement>('brandName');
+  const slugInput = getById<HTMLInputElement>('brandSlug');
+  const slugPreview = getById('brandSlugPreview');
+  const slugWarn = getById('brandSlugWarn');
   const websiteInput = getById<HTMLInputElement>('brandWebsite');
   const descriptionInput = getById<HTMLTextAreaElement>('brandDescription');
 
@@ -97,10 +102,26 @@ export function setupBrandsModule({
   const formError = getById('brandFormError');
 
   let editingBrandId: number | null = null;
+  let slugManual = false;
   let logoDraft: LogoDraft | null = null;
   let initialSnapshot: BrandDraftSnapshot | null = null;
   let submitting = false;
   let previousFocus: HTMLElement | null = null;
+
+  function syncSlugUI(): void {
+    const value = slugInput.value.trim();
+    slugPreview.innerHTML = `URL pública: <code>/catalogo?brand=${escapeHtml(value || '—')}</code>`;
+    const existing =
+      editingBrandId !== null
+        ? getCatalog().brands.find((item) => item.id === editingBrandId)
+        : undefined;
+    const showWarn = Boolean(existing && value !== existing.slug);
+    slugWarn.hidden = !showWarn;
+    slugInput.setAttribute(
+      'aria-describedby',
+      showWarn ? 'brandSlugPreview brandSlugWarn' : 'brandSlugPreview',
+    );
+  }
 
   function releaseLogo(draft: LogoDraft | null): void {
     if (draft?.file) URL.revokeObjectURL(draft.previewSrc);
@@ -140,6 +161,7 @@ export function setupBrandsModule({
   function hasUnsavedChanges(): boolean {
     if (!isModalOpen() || !initialSnapshot) return false;
     if (nameInput.value !== initialSnapshot.name) return true;
+    if (slugInput.value !== initialSnapshot.slug) return true;
     if (websiteInput.value !== initialSnapshot.website) return true;
     if (descriptionInput.value !== initialSnapshot.description) return true;
     if (logoUrlInput.value.trim().length > 0) return true;
@@ -178,6 +200,8 @@ export function setupBrandsModule({
       modalTitle.textContent = 'Modificar marca';
       saveBtn.textContent = 'Guardar cambios';
       nameInput.value = existing.name;
+      slugInput.value = existing.slug;
+      slugManual = true;
       websiteInput.value = existing.website_url ?? '';
       descriptionInput.value = existing.description ?? '';
       const resolvedLogo = resolveImageUrl(existing.image_url ?? undefined);
@@ -194,17 +218,21 @@ export function setupBrandsModule({
       modalTitle.textContent = 'Agregar marca al catálogo';
       saveBtn.textContent = 'Crear marca';
       nameInput.value = '';
+      slugInput.value = '';
+      slugManual = false;
       websiteInput.value = '';
       descriptionInput.value = '';
     }
 
     initialSnapshot = {
       name: nameInput.value,
+      slug: slugInput.value,
       website: websiteInput.value,
       description: descriptionInput.value,
       logoUrl: logoDraft?.savedUrl ?? null,
     };
 
+    syncSlugUI();
     syncLogoPreview();
     backdrop.hidden = false;
     nameInput.focus();
@@ -219,11 +247,14 @@ export function setupBrandsModule({
     releaseLogo(logoDraft);
     logoDraft = null;
     editingBrandId = null;
+    slugManual = false;
+    slugInput.value = '';
     fileInput.value = '';
     logoUrlInput.value = '';
     logoLinkDetails.open = false;
     setLogoStatus('');
     setFormError('');
+    syncSlugUI();
     syncLogoPreview();
     backdrop.hidden = true;
 
@@ -397,6 +428,20 @@ export function setupBrandsModule({
   closeBtn.addEventListener('click', () => closeModal());
   cancelBtn.addEventListener('click', () => closeModal());
 
+  nameInput.addEventListener('input', () => {
+    if (editingBrandId === null && !slugManual) {
+      slugInput.value = slugify(nameInput.value);
+      syncSlugUI();
+    }
+  });
+
+  slugInput.addEventListener('input', () => {
+    if (editingBrandId === null) {
+      slugManual = slugInput.value.trim().length > 0;
+    }
+    syncSlugUI();
+  });
+
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) closeModal();
   });
@@ -480,14 +525,15 @@ export function setupBrandsModule({
       setFormError('La marca ya no está disponible.');
       return;
     }
-    const slugChars = name
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '');
-    if (!existing && !slugChars) {
-      setFormError('El nombre debe incluir letras o números.');
-      nameInput.focus();
+    const slug = slugInput.value.trim();
+    if (!slug) {
+      setFormError('Completá el slug de la marca (solo letras minúsculas, números y guiones).');
+      slugInput.focus();
+      return;
+    }
+    if (!isValidSlug(slug)) {
+      setFormError(SLUG_FORMAT_ERROR);
+      slugInput.focus();
       return;
     }
 
@@ -525,6 +571,7 @@ export function setupBrandsModule({
 
       const input: BrandInput = {
         name,
+        slug,
         description,
         website_url: websiteUrl,
         image_url: logoDraft?.savedUrl ?? null,
@@ -538,7 +585,13 @@ export function setupBrandsModule({
       }
       saved = true;
     } catch (error) {
-      setFormError(getErrorMessage(error, 'No se pudo guardar la marca.'));
+      setFormError(
+        getErrorMessage(
+          error,
+          'No se pudo guardar la marca.',
+          'Ya existe una marca con ese slug. Podés editar el campo Slug / URL sin cambiar el nombre de la marca.',
+        ),
+      );
     } finally {
       setBusy(false, defaultCaption);
     }
