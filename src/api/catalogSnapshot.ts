@@ -4,7 +4,7 @@ import type {
   ApiBrand, ApiCategory, ApiIndustry, ApiProduct, ApiTag,
   CatalogCategoryNode, CatalogProduct, LiveCatalogSnapshot,
 } from '../types/liveCatalog';
-import { extractPlainText, sanitizeProductHtml } from '../utils/sanitize';
+import { extractPlainText, normalizeProductText, sanitizeProductHtml } from '../utils/sanitize';
 import {
   catalogImages, categoryLabel, EXCLUDED_CATEGORY_SLUGS, EXCLUDED_INDUSTRY_SLUGS,
 } from './liveCatalogApi';
@@ -83,7 +83,7 @@ export function buildSnapshot({ rawProducts, rawCategories, rawBrands, rawIndust
       const descriptionText = extractPlainText(descriptionHtml.replace(/<br\s*\/?>|<\/(?:p|li)>/gi, ' '));
       const sku = item.sku?.trim() || null;
       const tagIds = (item.tag_ids ?? []).filter((id) => tagById.has(id));
-      const characteristics = item.characteristics?.trim() || null;
+      const characteristics = normalizeProductText(item.characteristics).trim() || null;
       const primaryCategoryLabel = categoryLabel(order, item.category_ids);
 
       const categoryNamesText = item.category_ids

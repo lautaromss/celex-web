@@ -390,15 +390,20 @@
 
         <!-- 03 DESCRIPCIÓN Y CARACTERÍSTICAS -->
         <div class="form-section">
-          <div class="form-section-head"><span>03 / Descripción y Características</span><small>Texto libre técnico</small></div>
+          <div class="form-section-head"><span>03 / Descripción y Características</span><small>Contenido de la ficha</small></div>
           <div class="form-field">
             <label for="pDescription">Descripción</label>
-            <textarea id="pDescription" class="field-textarea" placeholder="Descripción comercial y técnica breve del instrumento..."></textarea>
+            <div class="rich-editor" data-rich-editor="pDescription">
+              <textarea id="pDescription" class="field-textarea" placeholder="Descripción comercial y técnica breve del instrumento..." aria-describedby="pDescriptionHint"></textarea>
+            </div>
+            <span class="hint" id="pDescriptionHint">Admite texto simple o formato básico (negrita, cursiva, listas y saltos de línea).</span>
           </div>
           <div class="form-field">
-            <label for="pCharacteristics">Características técnicas (texto / string)</label>
-            <textarea id="pCharacteristics" class="field-textarea" style="font-family:var(--font-mono);font-size:13px;" placeholder="Ej. Rango: -40 a +70 °C | Precisión: ±0.5 °C | Memoria: 50.000 registros | Conexión USB"></textarea>
-            <span class="hint">Se guarda como cadena de texto (string) para ficha técnica.</span>
+            <label for="pCharacteristics">Características técnicas</label>
+            <div class="rich-editor" data-rich-editor="pCharacteristics">
+              <textarea id="pCharacteristics" class="field-textarea field-mono-sm" placeholder="Ej. Rango: -40 a +70 °C | Precisión: ±0.5 °C | Memoria: 50.000 registros | Conexión USB" aria-describedby="pCharacteristicsHint"></textarea>
+            </div>
+            <span class="hint" id="pCharacteristicsHint">Admite texto simple o formato básico (negrita, cursiva, listas y saltos de línea).</span>
           </div>
         </div>
 

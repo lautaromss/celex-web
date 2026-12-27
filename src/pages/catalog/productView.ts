@@ -14,8 +14,9 @@ export function renderProduct(product: ProductDetail) {
   getById('sheetCategory').textContent = product.primaryCategoryLabel ? '/ ' + product.primaryCategoryLabel : '';
   getById('mDesc').innerHTML = product.descriptionHtml;
   getById('description').hidden = !product.descriptionHtml;
-  getById('mSpecs').innerHTML = sanitizeProductHtml(product.characteristics);
-  getById('mSpecsWrap').hidden = !product.characteristics;
+  const specsHtml = sanitizeProductHtml(product.characteristics);
+  getById('mSpecs').innerHTML = specsHtml;
+  getById('mSpecsWrap').hidden = !specsHtml;
   const productLabel = [
     product.sku ? `${product.sku} - ` : '',
     product.name,

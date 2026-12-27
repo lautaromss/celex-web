@@ -5,6 +5,7 @@ import { productPath } from '../catalog/productPath';
 import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
+import { setupProductRichText } from './richText';
 import { setupBrandsModule } from './brands';
 import { setupCataloguePdf } from './cataloguePdf';
 import { setupPasswordModal } from './passwordModal';
@@ -959,6 +960,7 @@ function openProductDrawer(productId: number | null = null): void {
   }
 
   syncProductSlugUI();
+  productRichText.reset();
   productGallery.reset(existing?.source.images ?? []);
   syncCategoryRadioUI();
   taxonomy = hasFamilies(db.categories) ? productTaxonomy(db, existing) : undefined;
@@ -981,12 +983,15 @@ function closeProductDrawer(force = false): boolean {
   productSlugManual = false;
   ui.editingProductId = null;
   taxonomy = undefined;
+  productRichText.reset();
   productGallery.reset([]);
   getById<HTMLAnchorElement>('pLiveLink').hidden = true;
   getById('pDraftHint').hidden = true;
   getById('productDrawerBackdrop').classList.remove('open');
   return true;
 }
+
+const productRichText = setupProductRichText();
 
 const brandsModule = setupBrandsModule({
   getCatalog: () => db,
