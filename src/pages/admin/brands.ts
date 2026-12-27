@@ -1,6 +1,7 @@
 import { catalogApi } from '../../api/catalogApi';
 import { ApiError } from '../../api/client';
 import { resolveImageUrl } from '../../api/liveCatalogApi';
+import { getErrorMessage as defaultGetErrorMessage } from './errors';
 import type { BrandInput, CatalogData } from '../../types/catalog';
 import type { ApiBrand } from '../../types/liveCatalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
@@ -28,7 +29,7 @@ interface BrandsModuleOptions {
   getCatalog: () => CatalogData;
   reloadCatalog: () => Promise<void>;
   showToast: (title: string, msg: string) => void;
-  getErrorMessage: (error: unknown, fallback: string, conflictMessage?: string) => string;
+  getErrorMessage?: (error: unknown, fallback: string, conflictMessage?: string) => string;
 }
 
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -63,7 +64,7 @@ export function setupBrandsModule({
   getCatalog,
   reloadCatalog,
   showToast,
-  getErrorMessage,
+  getErrorMessage = defaultGetErrorMessage,
 }: BrandsModuleOptions) {
   const newBrandBtn = getById<HTMLButtonElement>('newBrandBtn');
   const listEl = getById('brandsManageList');

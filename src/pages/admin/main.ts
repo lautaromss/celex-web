@@ -10,7 +10,7 @@ import { setupBrandsModule } from './brands';
 import { setupCataloguePdf } from './cataloguePdf';
 import { setupPasswordModal } from './passwordModal';
 import { startSession } from './session';
-import { ApiError } from '../../api/client';
+import { getErrorMessage } from './errors';
 import { extractPlainText } from '../../utils/sanitize';
 import {
   isValidSlug,
@@ -114,28 +114,17 @@ function cancelSearchDebounce(): void {
   }
 }
 
+function formatProductLabel(sku: string | null | undefined, name: string): string {
+  const cleanSku = sku?.trim();
+  return cleanSku ? `${cleanSku} — ${name}` : name;
+}
+
 function showToast(title: string, msg: string): void {
   const toast = getById('toast');
   toast.innerHTML = `<strong>${escapeHtml(title)}</strong>${escapeHtml(msg)}`;
   toast.classList.add('show');
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toast.classList.remove('show'), 3200);
-}
-
-function getErrorMessage(error: unknown, fallback: string, conflictMessage?: string): string {
-  if (error instanceof ApiError) {
-    if (error.status === 409)
-      return (
-        conflictMessage ??
-        'Ya existe un registro con ese identificador o tiene relaciones pendientes.'
-      );
-    if (error.status === 400) return 'Revisá los campos, la longitud del texto y las URL.';
-    if (error.status === 401)
-      return 'Tu sesión venció. Copiá tus cambios y recargá para volver a iniciar sesión.';
-    if (error.status === 403) return 'No tenés permiso para realizar esta acción.';
-    return fallback;
-  }
-  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 async function reloadCatalog(): Promise<void> {
@@ -389,7 +378,7 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
   const visible = complete ? list : list.slice(start, start + PRODUCTS_PAGE_SIZE);
   const showPagination = !complete && totalPages > 1;
 
-  const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, visible.length) : '';
+  const tools = (p: Product, i: number) => complete ? orderTools(p.sku.trim() || p.name, i, visible.length) : '';
   const group = db.categories.find(c => c.id === Number(cat));
   const path = group ? categoryPath(db.categories, group.id).map(c => c.name).join(' › ') + ' · ' : '';
   const pageNote = showPagination
@@ -461,7 +450,7 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
           <div class="m-prod-top">
             <div class="prod-thumb">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : ''}</div>
             <div style="min-width:0;flex:1;">
-              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)} · ${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
+              <div class="prod-sku">${productStatusBadges(p)}<span>${p.sku.trim() ? `${escapeHtml(p.sku.trim())} · ` : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <span class="cat-badge ${p.category}" style="margin-top:4px;">${categoryLabel(p)}</span>
             </div>
@@ -537,7 +526,7 @@ async function toggleProductFlag(
     return;
   }
 
-  const display = product.sku || product.name;
+  const display = product.sku.trim() || product.name;
   if (field === 'published') {
     showToast(
       nextValue ? 'Producto publicado' : 'Movido a borrador',
@@ -554,14 +543,15 @@ async function toggleProductFlag(
 async function deleteProduct(id: number): Promise<void> {
   const product = db.products.find((item) => item.id === id);
   if (!product) return;
-  if (!window.confirm(`¿Eliminar el producto "${product.sku} — ${product.name}" del catálogo?`)) {
+  const display = formatProductLabel(product.sku, product.name);
+  if (!window.confirm(`¿Eliminar el producto "${display}" del catálogo?`)) {
     return;
   }
 
   try {
     await catalogApi.deleteProduct(id);
     await reloadCatalog();
-    showToast('Producto eliminado', `${product.sku} fue removido del catálogo.`);
+    showToast('Producto eliminado', `${display} fue removido del catálogo.`);
   } catch (error) {
     showToast('Error al eliminar', getErrorMessage(error, 'No se pudo eliminar el producto.'));
   }
@@ -767,22 +757,28 @@ function renderSubcategories(): void {
       const id = btn.dataset.delSub;
       const sc = [...db.families, ...db.subcategories].find((item) => item.id === id);
       if (!sc) return;
-      if (
-        !window.confirm(
-          `¿Eliminar la subcategoría "${sc.name}"? Primero debés desvincularla de todos los productos.`,
-        )
-      ) {
+      const isFamily = db.families.includes(sc);
+      const confirmMsg = isFamily
+        ? `¿Eliminar la familia "${sc.name}"? Esta acción no se puede deshacer.`
+        : `¿Eliminar la subcategoría "${sc.name}"? Esta acción no se puede deshacer.`;
+      if (!window.confirm(confirmMsg)) {
         return;
       }
 
       try {
         await catalogApi.deleteSubcategory(sc.id);
         await reloadCatalog();
-        showToast('Subcategoría eliminada', `"${sc.name}" fue eliminada.`);
+        showToast(
+          isFamily ? 'Familia eliminada' : 'Subcategoría eliminada',
+          `"${sc.name}" fue eliminada.`,
+        );
       } catch (error) {
         showToast(
           'Error al eliminar',
-          getErrorMessage(error, 'No se pudo eliminar la subcategoría.'),
+          getErrorMessage(
+            error,
+            isFamily ? 'No se pudo eliminar la familia.' : 'No se pudo eliminar la subcategoría.',
+          ),
         );
       }
     }),
@@ -917,11 +913,12 @@ function renderIndustries(): void {
       const id = btn.dataset.delInd;
       const ind = db.industries.find((item) => item.id === id);
       if (!ind) return;
-      if (
-        !window.confirm(
-          `¿Eliminar la industria "${ind.name}"? Se quitará de los productos asociados.`,
-        )
-      ) {
+      const count = db.products.filter((p) => p.industries.includes(ind.id)).length;
+      const confirmMsg =
+        count > 0
+          ? `¿Eliminar la industria "${ind.name}"? Se quitará de ${count} ${count === 1 ? 'producto asociado' : 'productos asociados'}.`
+          : `¿Eliminar la industria "${ind.name}"? No tiene productos asociados.`;
+      if (!window.confirm(confirmMsg)) {
         return;
       }
 
@@ -1128,7 +1125,7 @@ function openProductDrawer(
 
   if (existing) {
     const p = existing;
-    getById('drawerKicker').textContent = `Editando · ${p.sku || p.name}`;
+    getById('drawerKicker').textContent = `Editando · ${p.sku.trim() || p.name}`;
     getById('drawerHeading').textContent = 'Modificar Producto';
     getById('saveProductBtn').textContent = 'Guardar Cambios';
     pName.value = p.name;
@@ -1144,7 +1141,7 @@ function openProductDrawer(
   } else if (duplicateSource) {
     const source = duplicateSource;
     const copyName = `${source.name} (copia)`;
-    getById('drawerKicker').textContent = `Duplicando · ${source.sku || source.name}`;
+    getById('drawerKicker').textContent = `Duplicando · ${source.sku.trim() || source.name}`;
     getById('drawerHeading').textContent = 'Duplicar Producto';
     getById('saveProductBtn').textContent = 'Crear Producto';
     pName.value = copyName;
@@ -1446,7 +1443,7 @@ function wireEvents(): void {
       });
       const input = { ...payload, images };
       save.textContent = 'Guardando…';
-      const display = sku ? `${sku} — ${name}` : name;
+      const display = formatProductLabel(sku, name);
       if (existing) {
         await catalogApi.updateProduct(existing, input);
         showToast('Producto actualizado', `${display} se guardó correctamente.`);
