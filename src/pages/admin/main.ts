@@ -5,6 +5,7 @@ import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
 import { setupCataloguePdf } from './cataloguePdf';
+import { setupPasswordModal } from './passwordModal';
 import { startSession } from './session';
 import { ApiError } from '../../api/client';
 import { extractPlainText } from '../../utils/sanitize';
@@ -717,9 +718,13 @@ function wireEvents(): void {
     adminRail.classList.remove('open');
     openRailBtn.setAttribute('aria-expanded', 'false');
   };
+  const passwordModal = setupPasswordModal({
+    onBeforeOpen: closeAdminRail,
+    onSuccess: showToast,
+  });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && !passwordModal.isOpen()) {
       closeProductDrawer();
       closeAdminRail();
     }

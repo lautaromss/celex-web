@@ -150,6 +150,25 @@ body {
 }
 .rail-link:hover { border-color: rgba(255, 255, 255, 0.45); color: #FFFFFF; background: rgba(255, 255, 255, 0.06); }
 
+.rail-action {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: rgba(255, 255, 255, 0.88);
+  padding: 9px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  min-height: 36px;
+}
+.rail-action:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .rail-logout {
   background: none;
   border: 1px dashed rgba(255, 255, 255, 0.32);
@@ -759,6 +778,47 @@ body {
   flex-shrink: 0;
 }
 .form-error { font-size: 13px; color: var(--danger); font-weight: 600; }
+.form-error:empty { display: none; }
+
+/* CHANGE PASSWORD MODAL */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: rgba(7, 25, 46, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+}
+.admin-modal {
+  width: min(100%, 460px);
+  background: #FFFFFF;
+  border-top: 3px solid var(--amber);
+  box-shadow: 0 20px 56px rgba(7, 25, 46, 0.35);
+  overflow: hidden;
+}
+.admin-modal form {
+  display: flex;
+  flex-direction: column;
+}
+.modal-body {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modal-desc {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+.modal-footer-actions {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
 
 /* TOAST */
 .toast {
@@ -827,6 +887,9 @@ body {
   .form-grid-2, .cat-radio-grid, .multi-grid { grid-template-columns: minmax(0, 1fr); }
   .drawer-body { padding: 16px; }
   .drawer-footer { flex-direction: column; align-items: stretch; }
+  .modal-body { padding: 18px 16px; }
+  .modal-footer-actions { width: 100%; margin-left: 0; flex-direction: column-reverse; }
+  .modal-footer-actions .btn { width: 100%; }
 }
 
 [hidden] { display: none !important; }

@@ -68,6 +68,7 @@
       <div class="rail-footer">
         <a href="./catalogo.html" class="rail-link"><span>Ver catálogo público</span><span>→</span></a>
         <a href="./index.html" class="rail-link"><span>Ver página principal</span><span>→</span></a>
+        <button type="button" class="rail-action" id="changePasswordBtn">Cambiar contraseña</button>
         <button type="button" class="rail-logout" id="logoutBtn">Cerrar sesión</button>
       </div>
     </aside>
@@ -363,6 +364,81 @@
         </div>
       </div>
     </form>
+  </div>
+
+  <!-- CHANGE PASSWORD MODAL -->
+  <div class="modal-backdrop" id="passwordModalBackdrop" hidden>
+    <div
+      class="admin-modal"
+      id="passwordModalDialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="passwordModalTitle"
+      aria-describedby="passwordModalDesc"
+    >
+      <form id="changePasswordForm" novalidate>
+        <div class="drawer-header">
+          <div>
+            <span>Seguridad de la cuenta</span>
+            <h2 id="passwordModalTitle">Cambiar contraseña</h2>
+          </div>
+          <button type="button" class="drawer-close" id="closePasswordModalBtn" aria-label="Cerrar diálogo">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <p class="modal-desc" id="passwordModalDesc">
+            Ingresá tu contraseña actual y elegí una nueva de al menos 8 caracteres.
+          </p>
+          <div class="form-field">
+            <label for="currentPassword">Contraseña actual</label>
+            <input
+              type="password"
+              id="currentPassword"
+              name="currentPassword"
+              class="field-input"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+          <div class="form-field">
+            <label for="newPassword">Nueva contraseña</label>
+            <input
+              type="password"
+              id="newPassword"
+              name="newPassword"
+              class="field-input"
+              autocomplete="new-password"
+              minlength="8"
+              maxlength="128"
+              aria-describedby="newPasswordHint"
+              required
+            />
+            <span class="hint" id="newPasswordHint">Mínimo 8 caracteres.</span>
+          </div>
+          <div class="form-field">
+            <label for="confirmPassword">Confirmar nueva contraseña</label>
+            <input
+              type="password"
+              id="confirmPassword"
+              name="confirmPassword"
+              class="field-input"
+              autocomplete="new-password"
+              minlength="8"
+              maxlength="128"
+              required
+            />
+          </div>
+          <p class="form-error" id="passwordFormError" role="alert"></p>
+        </div>
+
+        <div class="drawer-footer">
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-outline" id="cancelPasswordModalBtn">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="savePasswordBtn">Actualizar contraseña</button>
+          </div>
+        </div>
+      </form>
+    </div>
   </div>
 
   </div>
