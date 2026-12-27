@@ -13,6 +13,15 @@ interface LogoDraft {
   label: string;
 }
 
+interface BrandDraftSnapshot {
+  name: string;
+  website: string;
+  description: string;
+  logoUrl: string | null;
+}
+
+const UNSAVED_CONFIRM_MESSAGE = 'Tenés cambios sin guardar. ¿Descartarlos y cerrar?';
+
 interface BrandsModuleOptions {
   getCatalog: () => CatalogData;
   reloadCatalog: () => Promise<void>;
@@ -89,6 +98,7 @@ export function setupBrandsModule({
 
   let editingBrandId: number | null = null;
   let logoDraft: LogoDraft | null = null;
+  let initialSnapshot: BrandDraftSnapshot | null = null;
   let submitting = false;
   let previousFocus: HTMLElement | null = null;
 
@@ -125,6 +135,17 @@ export function setupBrandsModule({
 
   function isModalOpen(): boolean {
     return !backdrop.hidden;
+  }
+
+  function hasUnsavedChanges(): boolean {
+    if (!isModalOpen() || !initialSnapshot) return false;
+    if (nameInput.value !== initialSnapshot.name) return true;
+    if (websiteInput.value !== initialSnapshot.website) return true;
+    if (descriptionInput.value !== initialSnapshot.description) return true;
+    if (logoUrlInput.value.trim().length > 0) return true;
+    if (logoDraft?.file) return true;
+    if ((logoDraft?.savedUrl ?? null) !== initialSnapshot.logoUrl) return true;
+    return false;
   }
 
   function setBusy(busy: boolean, caption?: string): void {
@@ -177,13 +198,24 @@ export function setupBrandsModule({
       descriptionInput.value = '';
     }
 
+    initialSnapshot = {
+      name: nameInput.value,
+      website: websiteInput.value,
+      description: descriptionInput.value,
+      logoUrl: logoDraft?.savedUrl ?? null,
+    };
+
     syncLogoPreview();
     backdrop.hidden = false;
     nameInput.focus();
   }
 
-  function closeModal(): void {
-    if (!isModalOpen() || submitting) return;
+  function closeModal(force = false): boolean {
+    if (!isModalOpen() || submitting) return false;
+    if (!force && hasUnsavedChanges()) {
+      if (!window.confirm(UNSAVED_CONFIRM_MESSAGE)) return false;
+    }
+    initialSnapshot = null;
     releaseLogo(logoDraft);
     logoDraft = null;
     editingBrandId = null;
@@ -200,6 +232,7 @@ export function setupBrandsModule({
     const target = isFocusable(previousFocus) ? previousFocus : newBrandBtn;
     previousFocus = null;
     if (isFocusable(target)) target.focus();
+    return true;
   }
 
   function selectFile(files: File[]): void {
@@ -361,8 +394,8 @@ export function setupBrandsModule({
 
   // Event bindings
   newBrandBtn.addEventListener('click', () => openModal(null));
-  closeBtn.addEventListener('click', closeModal);
-  cancelBtn.addEventListener('click', closeModal);
+  closeBtn.addEventListener('click', () => closeModal());
+  cancelBtn.addEventListener('click', () => closeModal());
 
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) closeModal();
@@ -511,7 +544,7 @@ export function setupBrandsModule({
     }
 
     if (saved) {
-      closeModal();
+      closeModal(true);
       await reloadCatalog().catch(() => {
         /* reloadCatalog displays a retry message. */
       });
@@ -527,6 +560,7 @@ export function setupBrandsModule({
   return {
     render,
     isModalOpen,
+    hasUnsavedChanges,
     openModal,
     closeModal,
   };

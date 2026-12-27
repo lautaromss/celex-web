@@ -261,4 +261,8 @@ async function resolve(
   });
 }
 
-export const productGallery = { reset, resolve };
+function hasChanges() {
+  return changed() || link.value.trim().length > 0;
+}
+
+export const productGallery = { reset, resolve, hasChanges };

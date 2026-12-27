@@ -42,8 +42,24 @@ const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
   pdf: { kicker: '05 / Catálogo · Publicación', title: 'Catálogo PDF' },
 };
 
+interface ProductDraftSnapshot {
+  name: string;
+  sku: string;
+  brand: string;
+  description: string;
+  characteristics: string;
+  published: boolean;
+  featured: boolean;
+  category: CategoryId;
+  subcategories: string[];
+  industries: string[];
+}
+
+const UNSAVED_CONFIRM_MESSAGE = 'Tenés cambios sin guardar. ¿Descartarlos y cerrar?';
+
 let db: CatalogData;
 let taxonomy: ReturnType<typeof productTaxonomy> | undefined;
+let productInitialSnapshot: ProductDraftSnapshot | null = null;
 
 function categoryName(id: string) {
   return categoryPath(db.categories, Number(id)).slice(1).map(c => c.name).join(' › ');
@@ -86,6 +102,8 @@ function getErrorMessage(error: unknown, fallback: string): string {
     if (error.status === 409)
       return 'Ya existe un registro con ese identificador o tiene relaciones pendientes.';
     if (error.status === 400) return 'Revisá los campos, la longitud del texto y las URL.';
+    if (error.status === 401)
+      return 'Tu sesión venció. Copiá tus cambios y recargá para volver a iniciar sesión.';
     if (error.status === 403) return 'No tenés permiso para realizar esta acción.';
     return fallback;
   }
@@ -613,6 +631,72 @@ function syncCategoryRadioUI(): void {
   });
 }
 
+function sortedSet(set: Set<string>): string[] {
+  return Array.from(set).sort();
+}
+
+function sameList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function captureProductSnapshot(): ProductDraftSnapshot {
+  return {
+    name: getById<HTMLInputElement>('pName').value,
+    sku: getById<HTMLInputElement>('pSku').value,
+    brand: getById<HTMLSelectElement>('pBrand').value,
+    description: getById<HTMLTextAreaElement>('pDescription').value,
+    characteristics: getById<HTMLTextAreaElement>('pCharacteristics').value,
+    published: getById<HTMLInputElement>('pPublished').checked,
+    featured: getById<HTMLInputElement>('pFeatured').checked,
+    category: ui.draftCategory,
+    subcategories: sortedSet(ui.draftSubcats),
+    industries: sortedSet(ui.draftIndustries),
+  };
+}
+
+function isProductDrawerOpen(): boolean {
+  return getById('productDrawerBackdrop').classList.contains('open');
+}
+
+function hasProductUnsavedChanges(): boolean {
+  if (!isProductDrawerOpen() || !productInitialSnapshot) return false;
+  const snap = productInitialSnapshot;
+  if (getById<HTMLInputElement>('pName').value !== snap.name) return true;
+  if (getById<HTMLInputElement>('pSku').value !== snap.sku) return true;
+  if (getById<HTMLSelectElement>('pBrand').value !== snap.brand) return true;
+  if (getById<HTMLTextAreaElement>('pDescription').value !== snap.description) return true;
+  if (getById<HTMLTextAreaElement>('pCharacteristics').value !== snap.characteristics) return true;
+  if (getById<HTMLInputElement>('pPublished').checked !== snap.published) return true;
+  if (getById<HTMLInputElement>('pFeatured').checked !== snap.featured) return true;
+  if (ui.draftCategory !== snap.category) return true;
+  if (!sameList(sortedSet(ui.draftIndustries), snap.industries)) return true;
+  if (taxonomy) {
+    if (taxonomy.hasChanges()) return true;
+  } else if (!sameList(sortedSet(ui.draftSubcats), snap.subcategories)) {
+    return true;
+  }
+  if (productGallery.hasChanges()) return true;
+  return false;
+}
+
+function hasInlineTaxonomyUnsavedChanges(): boolean {
+  if (!db) return false;
+  if (ui.editingSubcatId) {
+    const sc = [...db.families, ...db.subcategories].find((item) => item.id === ui.editingSubcatId);
+    const nameEl = document.getElementById('editSubName') as HTMLInputElement | null;
+    const catEl = document.getElementById('editSubCat') as HTMLSelectElement | null;
+    if (sc && nameEl && catEl) {
+      if (nameEl.value.trim() !== sc.name || Number(catEl.value) !== sc.parentId) return true;
+    }
+  }
+  if (ui.editingIndustryId) {
+    const ind = db.industries.find((item) => item.id === ui.editingIndustryId);
+    const nameEl = document.getElementById('editIndName') as HTMLInputElement | null;
+    if (ind && nameEl && nameEl.value.trim() !== ind.name) return true;
+  }
+  return false;
+}
+
 function openProductDrawer(productId: number | null = null): void {
   ui.editingProductId = productId;
   getById('formError').textContent = '';
@@ -662,14 +746,21 @@ function openProductDrawer(productId: number | null = null): void {
   if (taxonomy) taxonomy.render(ui.draftCategory);
   else renderDrawerSubcategories();
   renderDrawerIndustries();
+  productInitialSnapshot = captureProductSnapshot();
   getById('productDrawerBackdrop').classList.add('open');
   pName.focus();
 }
 
-function closeProductDrawer(): void {
-  if (getById('productForm').inert) return;
+function closeProductDrawer(force = false): boolean {
+  if (!isProductDrawerOpen() || getById('productForm').inert) return false;
+  if (!force && hasProductUnsavedChanges()) {
+    if (!window.confirm(UNSAVED_CONFIRM_MESSAGE)) return false;
+  }
+  productInitialSnapshot = null;
+  taxonomy = undefined;
   productGallery.reset([]);
   getById('productDrawerBackdrop').classList.remove('open');
+  return true;
 }
 
 const showCataloguePdf = setupCataloguePdf();
@@ -716,8 +807,8 @@ function wireEvents(): void {
   );
 
   getById('heroNewProductBtn').addEventListener('click', () => openProductDrawer(null));
-  getById('closeDrawerBtn').addEventListener('click', closeProductDrawer);
-  getById('cancelDrawerBtn').addEventListener('click', closeProductDrawer);
+  getById('closeDrawerBtn').addEventListener('click', () => closeProductDrawer());
+  getById('cancelDrawerBtn').addEventListener('click', () => closeProductDrawer());
 
   const drawerBackdrop = getById('productDrawerBackdrop');
   drawerBackdrop.addEventListener('click', (event) => {
@@ -735,9 +826,13 @@ function wireEvents(): void {
   });
 
   document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented) return;
     if (event.key === 'Escape' && !passwordModal.isOpen() && !brandsModule.isModalOpen()) {
-      closeProductDrawer();
-      closeAdminRail();
+      if (isProductDrawerOpen()) {
+        closeProductDrawer();
+      } else {
+        closeAdminRail();
+      }
     }
   });
 
@@ -825,7 +920,7 @@ function wireEvents(): void {
       save.disabled = form.inert = false;
       save.textContent = caption;
     }
-    closeProductDrawer();
+    closeProductDrawer(true);
     await reloadCatalog().catch(() => {
       /* reloadCatalog displays a retry message. */
     });
@@ -913,5 +1008,16 @@ function wireEvents(): void {
   });
 }
 
+function hasUnsavedChanges(): boolean {
+  return (
+    hasProductUnsavedChanges() ||
+    brandsModule.hasUnsavedChanges() ||
+    hasInlineTaxonomyUnsavedChanges()
+  );
+}
+
 wireEvents();
-startSession(reloadCatalog);
+startSession(reloadCatalog, {
+  hasUnsavedChanges,
+  notify: showToast,
+});

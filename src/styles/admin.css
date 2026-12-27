@@ -348,6 +348,37 @@ body {
 .btn-outline:hover { border-color: var(--blue); color: var(--blue); }
 .btn-danger-outline { background: #FFFFFF; color: var(--danger); border-color: #E8C5C2; }
 .btn-danger-outline:hover { background: var(--danger-tint); border-color: var(--danger); }
+.btn-danger-solid { background: #A92B20; color: #FFFFFF; border-color: #A92B20; }
+.btn-danger-solid:hover { background: #8B2017; border-color: #8B2017; }
+
+/* NON-DESTRUCTIVE SESSION EXPIRED BANNER */
+.session-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 260;
+  background: var(--danger-tint);
+  color: #7A1C15;
+  border-bottom: 2px solid var(--danger);
+  box-shadow: 0 10px 28px rgba(7, 25, 46, 0.24);
+  padding: 12px clamp(16px, 3vw, 32px);
+}
+.session-banner-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.session-banner p {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  flex: 1 1 280px;
+}
 
 /* WORKSPACE BODY */
 .content-wrap {
@@ -1227,4 +1258,5 @@ button:disabled { opacity: .65; cursor: wait; }
   .brand-row .row-actions { width: 100%; justify-content: flex-end; }
   .brand-row .row-actions .btn { flex: 1; }
   .brand-logo-preview-card .btn { width: 100%; }
+  .session-banner .btn { width: 100%; }
 }

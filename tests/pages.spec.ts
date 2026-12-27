@@ -491,6 +491,9 @@ test.describe('Admin page integration', () => {
     await page.locator('#productsTableBody [data-edit-prod]').first().click();
     await page.fill('#pName', 'Nuevo nombre');
     await page.click('#saveProductBtn');
+    await expect(page.locator('#sessionExpiredBanner')).toBeVisible();
+    await expect(page.locator('#pName')).toHaveValue('Nuevo nombre');
+    await page.click('#sessionReloadBtn');
     await expect(page.locator('#loginForm')).toBeVisible();
     await expect(page.locator('#workspace')).toBeHidden();
   });

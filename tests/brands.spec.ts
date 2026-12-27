@@ -193,6 +193,7 @@ test.describe('Admin brand management', () => {
     // Preview locally without uploading, and cancel without calling upload endpoint
     await page.locator('#brandLogoFile').setInputFiles(logoFile);
     await expect(page.locator('#brandLogoPreview')).toHaveAttribute('src', /^blob:/);
+    page.once('dialog', (dialog) => dialog.accept());
     await page.click('#cancelBrandModalBtn');
     await expect(page.locator('#brandModalBackdrop')).toBeHidden();
     expect(state.logoUploads).toBe(0);

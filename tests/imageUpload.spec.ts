@@ -50,7 +50,9 @@ test('product images preview locally and upload once even when saving must be re
   await expect(page.locator('#imageStatus')).toContainText('JPG');
   await picker.setInputFiles(file);
   await expect(page.locator('#imageGallery img').last()).toHaveAttribute('src', /^blob:/);
+  page.once('dialog', (dialog) => dialog.accept());
   await page.click('#cancelDrawerBtn');
+  await expect(page.locator('#productDrawerBackdrop')).not.toHaveClass(/open/);
   expect(uploads).toBe(0);
   await edit.click();
   await expect(page.locator('#imageGallery img').first()).toHaveAttribute(

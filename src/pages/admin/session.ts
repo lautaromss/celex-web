@@ -4,7 +4,15 @@ import { getById } from '../../utils/dom';
 type Session = { user: { id: string; name: string; username: string } } | null;
 const session = () => apiClient.get<Session>('/auth/get-session');
 
-export function startSession(loadCatalog: () => Promise<void>) {
+export interface StartSessionOptions {
+  hasUnsavedChanges?: () => boolean;
+  notify?: (title: string, message: string) => void;
+}
+
+export function startSession(
+  loadCatalog: () => Promise<void>,
+  options: StartSessionOptions = {},
+) {
   const workspace = getById('workspace');
   const login = getById('loginPage');
   const form = getById<HTMLFormElement>('loginForm');
@@ -14,20 +22,43 @@ export function startSession(loadCatalog: () => Promise<void>) {
   const message = getById('authMessage');
   const password = getById<HTMLInputElement>('password');
   const username = getById<HTMLInputElement>('username');
+  const expiredBanner = getById('sessionExpiredBanner');
+  const reloadBtn = getById<HTMLButtonElement>('sessionReloadBtn');
   let userId: string | undefined;
+  let allowUnload = false;
 
   function status(text: string, error = false) {
     message.textContent = text;
     message.classList.toggle('error', error);
   }
 
+  function showExpiredBanner() {
+    expiredBanner.hidden = false;
+  }
+
+  function hideExpiredBanner() {
+    expiredBanner.hidden = true;
+  }
+
   function reset() {
+    allowUnload = true;
+    hideExpiredBanner();
     workspace.hidden = true;
     // Discard the previous user's entire in-memory catalog and open editors.
     location.reload();
   }
 
+  function handleSessionLost() {
+    if (workspace.hidden) return;
+    if (options.hasUnsavedChanges?.()) {
+      showExpiredBanner();
+      return;
+    }
+    reset();
+  }
+
   async function restore(afterLogin = false) {
+    hideExpiredBanner();
     retry.hidden = form.hidden = true;
     status('Verificando sesión…');
     try {
@@ -97,17 +128,36 @@ export function startSession(loadCatalog: () => Promise<void>) {
       window.alert('No se pudo cerrar la sesión. Volvé a intentarlo.');
     }
   });
+  reloadBtn.addEventListener('click', () => reset());
   retry.addEventListener('click', () => void restore());
-  window.addEventListener('session-expired', reset);
+  window.addEventListener('session-expired', handleSessionLost);
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) reset();
+  });
+  window.addEventListener('beforeunload', (event) => {
+    if (allowUnload || workspace.hidden) return;
+    if (!options.hasUnsavedChanges?.()) return;
+    event.preventDefault();
+    event.returnValue = '';
   });
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden || !userId || workspace.hidden) return;
     try {
-      if ((await session())?.user.id !== userId) reset();
-    } catch {
-      reset();
+      const current = await session();
+      if (!current || current.user.id !== userId) {
+        handleSessionLost();
+      } else {
+        hideExpiredBanner();
+      }
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        handleSessionLost();
+      } else {
+        options.notify?.(
+          'Sin conexión temporal',
+          'No se pudo verificar tu sesión. Tus cambios siguen intactos.',
+        );
+      }
     }
   });
   void restore();

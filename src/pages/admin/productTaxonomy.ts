@@ -10,6 +10,11 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
   const first = db.subcategories.find(s => original.includes(Number(s.id)));
   let family = first?.parentId ?? Number(db.families.find(f => original.includes(Number(f.id)))?.id || 0);
   let leaf = first ? Number(first.id) : 0;
+  let initialDivision: CategoryId = existing?.category ?? 'medicion';
+  let initialFamily = family;
+  let initialLeaf = leaf;
+  let currentDivision: CategoryId = initialDivision;
+  let initialized = false;
   let changed = false;
   const container = getById('pSubcatsGrid');
   const originalGroups = original.flatMap(id => scopedFilters(db, id));
@@ -18,6 +23,13 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
     const families = db.families.filter(f => f.category === division);
     if (!families.some(f => Number(f.id) === family)) {
       family = leaf = 0;
+    }
+    currentDivision = division;
+    if (!initialized) {
+      initialDivision = division;
+      initialFamily = family;
+      initialLeaf = leaf;
+      initialized = true;
     }
     const leaves = db.subcategories.filter(c => c.parentId === family);
     const groups = scopedFilters(db, leaf || null);
@@ -79,6 +91,19 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
       changed = true;
       family = leaf = 0;
       render(division);
+    },
+    hasChanges() {
+      if (currentDivision !== initialDivision) return true;
+      if (family !== initialFamily || leaf !== initialLeaf) return true;
+      if (changed && original.length > 1) return true;
+      const groups = scopedFilters(db, leaf || null);
+      for (const group of groups) {
+        const edit = edits.get(group.key);
+        if (edit === undefined) continue;
+        const initialChoice = group.options.find(o => tags.has(o.id))?.id ?? 0;
+        if (edit !== initialChoice) return true;
+      }
+      return false;
     },
     value(published: boolean) {
       if (!leaf && (published || !existing || changed)) return null;

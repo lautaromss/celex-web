@@ -35,6 +35,16 @@
     </section>
   </main>
   <div id="workspace" hidden>
+  <div class="session-banner" id="sessionExpiredBanner" role="alert" hidden>
+    <div class="session-banner-inner">
+      <p id="sessionExpiredMessage">
+        Tu sesión venció. Copiá tus cambios sin guardar y recargá para volver a iniciar sesión.
+      </p>
+      <button type="button" class="btn btn-danger-solid btn-sm" id="sessionReloadBtn">
+        Recargar e iniciar sesión
+      </button>
+    </div>
+  </div>
   <div class="admin-shell">
     <!-- LEFT NAVIGATION RAIL -->
     <aside class="admin-rail" id="adminRail" aria-label="Navegación de administración">
