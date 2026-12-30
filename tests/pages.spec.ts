@@ -423,6 +423,30 @@ test.describe('Catalog page integration', () => {
 });
 
 test.describe('Admin page integration', () => {
+  test('admin product search ignores accents and keeps ñ distinct', async ({ page }) => {
+    const { products } = createMockCatalogPayload();
+    const names = ['Máxima anual', 'Maxima diaria', 'Señal digital'];
+    await mockCatalogApi(page, {
+      products: names.map((name, i) => ({ ...products[i]!, name })),
+    });
+    await mockAdminSession(page);
+    await page.goto('/admin.html');
+    const search = page.locator('#fSearch');
+    const rows = page.locator('#productsTableBody [data-edit-prod]');
+    await expect(rows).toHaveCount(3);
+    for (const query of ['maxima', 'MÁXIMA', 'ma\u0301xima']) {
+      await search.fill(query);
+      await expect(rows).toHaveCount(2);
+      await expect(page.locator('#productsTableBody')).toContainText('Máxima anual');
+      await search.clear();
+      await expect(rows).toHaveCount(3);
+    }
+    await search.fill('senal');
+    await expect(rows).toHaveCount(0);
+    await search.fill('SEÑAL');
+    await expect(rows).toHaveCount(1);
+  });
+
   test('login, draft creation, reload and logout use the API', async ({ page }) => {
     const { products } = createMockCatalogPayload();
     const initialTotal = products.length;

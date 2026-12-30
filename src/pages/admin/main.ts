@@ -336,8 +336,16 @@ function productLiveLinkHtml(product: Product): string {
   return `<a href="${escapeHtml(url)}" class="btn btn-outline btn-sm prod-live-link" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`Ver ${product.name} en el sitio`)}">Ver <span aria-hidden="true">↗</span></a>`;
 }
 
+function normalizeProductSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/n\u0303/g, 'ñ') // Keep the Spanish letter ñ distinct from n.
+    .replace(/\p{M}/gu, '');
+}
+
 function getFilteredProducts(): Product[] {
-  const query = ui.filters.q.trim().toLowerCase();
+  const query = normalizeProductSearch(ui.filters.q.trim());
   const branch = new Set(db.categories
     .filter(c => categoryPath(db.categories, c.id).some(a => a.id === Number(ui.filters.cat)))
     .map(c => c.id));
@@ -351,8 +359,9 @@ function getFilteredProducts(): Product[] {
     if (ui.filters.brand && product.brand !== ui.filters.brand) return false;
     if (ui.filters.ind && !product.industries.includes(ui.filters.ind)) return false;
     if (query) {
-      const hay =
-        `#${product.id} ${product.id} ${product.sku} ${product.name} ${product.slug} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
+      const hay = normalizeProductSearch(
+        `#${product.id} ${product.id} ${product.sku} ${product.name} ${product.slug} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`,
+      );
       if (!hay.includes(query)) return false;
     }
     return true;
