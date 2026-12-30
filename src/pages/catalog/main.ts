@@ -148,15 +148,17 @@ function renderCatTree(): void {
   const selected = state.selectedCategoryId;
   function branch(nodes: CatalogCategoryNode[], depth: number): string {
     return nodes.map(node => {
-      const active = node.id === selected;
+      // A family with a single visible type already shows all its products.
+      const singleType = depth === 1 && node.children.length === 1 && node.children[0]?.count === node.count;
+      const active = node.id === selected || (singleType && node.children[0]?.id === selected);
       const open = depth === 0 || (selected !== null && snapshot.categoryDescendants.get(node.id)?.has(selected));
-      const family = depth > 0 && node.children.length > 0;
+      const family = depth > 0 && node.children.length > 0 && !singleType;
       const link = `<a href="${catalogPath(node)}" class="${depth ? 'subcat-btn' : 'cat-radio'}${active ? ' active' : ''}${family ? ' family-btn' : ''}"
         data-cat-id="${node.id}" ${family ? 'aria-expanded="' + !!open + '"' : ''}
         ${active ? 'aria-current="true"' : ''}>
           <span>${escapeHtml(node.name)}</span><span class="cnt">${node.count}</span>
         </a>`;
-      if (!open || !node.children.length) return link;
+      if (!open || !node.children.length || singleType) return link;
       return link + `<div class="subcat-list">
         ${family ? `<a href="${catalogPath(node)}" class="subcat-btn view-all" data-cat-id="${node.id}">Ver todos</a>` : ''}
         ${branch(node.children, depth + 1)}
