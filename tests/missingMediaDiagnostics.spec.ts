@@ -223,14 +223,16 @@ test.describe('Missing image filter, ID search & actionable PDF diagnostics', ()
     await expect(page.locator('#toast')).toContainText('#999');
     await expect(page.locator('#view-pdf')).toBeVisible();
 
-    // Clicking a known missing product chip jumps to Productos and opens its edit drawer
+    // Clicking a known missing product chip jumps to Productos and opens the full-page product editor
     await prodWithSkuChip.click();
-    await expect(page.locator('#view-products')).toBeVisible();
+    await expect(page.locator('button.nav-item[data-view="products"]')).toHaveClass(/active/);
     await expect(page.locator('#productDrawerBackdrop')).toHaveClass(/open/);
+    await expect(page.locator('#productDrawerBackdrop')).toBeVisible();
     await expect(page.locator('#pName')).toHaveValue('Sensor Ambiental Sin Imagen Demo');
     await expect(page.locator('#pSku')).toHaveValue('TFA 99.0001');
     await page.click('#closeDrawerBtn');
     await expect(page.locator('#productDrawerBackdrop')).not.toHaveClass(/open/);
+    await expect(page.locator('#view-products')).toBeVisible();
 
     // Set conflicting filters in Productos to verify the PDF shortcut resets them cleanly
     await page.fill('#fSearch', 'no-match-query');

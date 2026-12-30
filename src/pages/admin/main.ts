@@ -552,7 +552,7 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
               ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : `<span style="font-size:10px;color:var(--ink-light);">N/A</span>`}
             </div>
             <div style="min-width:0;">
-              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)}</span></div>
+              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)}</span><span class="prod-brand-inline">${p.sku.trim() ? ' · ' : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <div class="prod-desc-short">${escapeHtml(previews.get(p.id)?.description)}</div>
               ${p.characteristics ? `<div class="prod-char-short">${escapeHtml(previews.get(p.id)?.specs)}</div>` : ''}
@@ -588,7 +588,9 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
     )
     .join('');
 
-  getById('mobileProductsList').innerHTML = visible.length
+  const mobileList = getById('mobileProductsList');
+  mobileList.classList.toggle('mobile-cards--reordering', reorderActive);
+  mobileList.innerHTML = visible.length
     ? visible
         .map(
           (p, i) => `
@@ -1354,7 +1356,24 @@ function openProductDrawer(
   else renderDrawerSubcategories();
   renderDrawerIndustries();
   productInitialSnapshot = captureProductSnapshot();
-  getById('productDrawerBackdrop').classList.add('open');
+  getById('kpiGrid').hidden = true;
+  queryAll<HTMLElement>('.view-panel').forEach((panel) => {
+    panel.hidden = true;
+  });
+  const editorPage = getById('productDrawerBackdrop');
+  editorPage.hidden = false;
+  editorPage.classList.add('open');
+  getById('topbarKicker').textContent = existing
+    ? '01 / Catálogo · Editar Producto'
+    : duplicateSource
+      ? '01 / Catálogo · Duplicar Producto'
+      : '01 / Catálogo · Nuevo Producto';
+  getById('topbarTitle').textContent = existing
+    ? 'Modificar Producto'
+    : duplicateSource
+      ? 'Duplicar Producto'
+      : 'Cargar Nuevo Instrumento';
+  window.scrollTo(0, 0);
   pName.focus();
 }
 
@@ -1371,7 +1390,16 @@ function closeProductDrawer(force = false): boolean {
   productGallery.reset([]);
   getById<HTMLAnchorElement>('pLiveLink').hidden = true;
   getById('pDraftHint').hidden = true;
-  getById('productDrawerBackdrop').classList.remove('open');
+  const editorPage = getById('productDrawerBackdrop');
+  editorPage.classList.remove('open');
+  editorPage.hidden = true;
+  getById('kpiGrid').hidden = false;
+  queryAll<HTMLElement>('.view-panel').forEach((panel) => {
+    panel.hidden = panel.id !== `view-${ui.view}`;
+  });
+  const meta = VIEW_META[ui.view];
+  getById('topbarKicker').textContent = meta.kicker;
+  getById('topbarTitle').textContent = meta.title;
   return true;
 }
 
@@ -1433,7 +1461,9 @@ const showCataloguePdf = setupCataloguePdf({
 });
 
 function switchView(view: AdminView): void {
+  if (isProductDrawerOpen() && !closeProductDrawer()) return;
   ui.view = view;
+  getById('kpiGrid').hidden = false;
   queryAll<HTMLButtonElement>('.nav-item').forEach((btn) =>
     btn.classList.toggle('active', btn.dataset.view === view),
   );
@@ -1471,10 +1501,6 @@ function wireEvents(): void {
   getById('closeDrawerBtn').addEventListener('click', () => closeProductDrawer());
   getById('cancelDrawerBtn').addEventListener('click', () => closeProductDrawer());
 
-  const drawerBackdrop = getById('productDrawerBackdrop');
-  drawerBackdrop.addEventListener('click', (event) => {
-    if (event.target === drawerBackdrop) closeProductDrawer();
-  });
   const adminRail = getById('adminRail');
   const openRailBtn = getById<HTMLButtonElement>('openRailBtn');
   const closeAdminRail = (): void => {

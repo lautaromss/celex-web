@@ -61,7 +61,7 @@ test.describe('Admin unsaved changes & session protection', () => {
     await page.click('#cancelDrawerBtn');
     await expect(page.locator('#productDrawerBackdrop')).not.toHaveClass(/open/);
 
-    // Existing product drawer (clean) closes via X, backdrop, and Escape without prompt
+    // Existing product editor (clean) closes via Back, sidebar navigation, and Escape without prompt
     const editProd = page.locator('#productsTableBody [data-edit-prod]').first();
     await editProd.click();
     await expect(page.locator('#productDrawerBackdrop')).toHaveClass(/open/);
@@ -69,8 +69,10 @@ test.describe('Admin unsaved changes & session protection', () => {
     await expect(page.locator('#productDrawerBackdrop')).not.toHaveClass(/open/);
 
     await editProd.click();
-    await page.locator('#productDrawerBackdrop').click({ position: { x: 8, y: 8 } });
+    await page.locator('button[data-view="subcategories"]').click();
     await expect(page.locator('#productDrawerBackdrop')).not.toHaveClass(/open/);
+    await expect(page.locator('#view-subcategories')).toBeVisible();
+    await page.locator('button[data-view="products"]').click();
 
     await editProd.click();
     await page.keyboard.press('Escape');
@@ -139,13 +141,14 @@ test.describe('Admin unsaved changes & session protection', () => {
     await page.click('#closeDrawerBtn');
     await expect(page.locator('#productDrawerBackdrop')).toHaveClass(/open/);
 
-    // 3. Backdrop click -> dismiss keeps drawer open
+    // 3. Sidebar navigation -> dismiss keeps editor open on current edits
     page.once('dialog', async (dialog) => {
       messages.push(dialog.message());
       await dialog.dismiss();
     });
-    await page.locator('#productDrawerBackdrop').click({ position: { x: 8, y: 8 } });
+    await page.locator('button[data-view="subcategories"]').click();
     await expect(page.locator('#productDrawerBackdrop')).toHaveClass(/open/);
+    await expect(page.locator('#view-subcategories')).toBeHidden();
 
     // 4. Escape -> dismiss keeps drawer open
     page.once('dialog', async (dialog) => {
