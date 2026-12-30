@@ -114,7 +114,11 @@ export function readCatalogUrl(params: URLSearchParams, snapshot: LiveCatalogSna
   }
   const values = params.getAll('f');
   for (const group of scopedFilters(snapshot, filters.selectedCategoryId)) {
-    const ids = group.options.filter(o => values.includes(group.key + '.' + o.slug)).map(o => o.id);
+    const ids = values.flatMap(value => {
+      const option = group.options.find(o => value === group.key + '.' + o.slug);
+      return option ? [option.id] : [];
+    });
+    if (group.key === 'lectura' && ids.length > 1) ids.splice(0, ids.length - 1);
     if (ids.length) filters.facets.set(group.key, new Set(ids));
   }
   filters.tagIds = selectedIds(snapshot.tags, tags);

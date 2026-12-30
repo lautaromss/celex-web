@@ -25,6 +25,23 @@ async function v1(page: Page) {
   await page.route('**/api/tags?**', route => route.fulfill({ json: tags }));
 }
 
+test('reading type keeps only the last choice and can be cleared', async ({ page }) => {
+  await v1(page);
+  await page.goto('/catalogo.html?cat=familia-termometros&f=lectura.digitales&f=lectura.analogicos');
+  const analog = page.locator('[data-facet="lectura"][data-option="1"]');
+  const digital = page.locator('[data-facet="lectura"][data-option="2"]');
+  await expect(analog).toHaveAttribute('aria-pressed', 'true');
+  await expect(digital).toHaveAttribute('aria-pressed', 'false');
+  await digital.click();
+  await expect(analog).toHaveAttribute('aria-pressed', 'false');
+  expect(new URL(page.url()).searchParams.getAll('f')).toEqual(['lectura.digitales']);
+  await analog.click();
+  await expect(digital).toHaveAttribute('aria-pressed', 'false');
+  expect(new URL(page.url()).searchParams.getAll('f')).toEqual(['lectura.analogicos']);
+  await analog.click();
+  await expect(page.locator('#resultsCount')).toContainText('4 instrumentos');
+});
+
 test('V1 scopes filters, intersects groups, restores history and honors archived URLs', async ({ page }) => {
   await v1(page);
   await page.goto('/catalogo.html?cat=familia-termometros');

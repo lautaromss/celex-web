@@ -290,7 +290,10 @@ function renderFacets(): void {
       const key = btn.dataset.facet!;
       const id = Number(btn.dataset.option);
       const ids = state.facets.get(key) ?? new Set<number>();
-      if (!ids.delete(id)) ids.add(id);
+      if (!ids.delete(id)) {
+        if (key === 'lectura') ids.clear();
+        ids.add(id);
+      }
       if (ids.size) state.facets.set(key, ids);
       else state.facets.delete(key);
       renderProducts();
