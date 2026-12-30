@@ -1,9 +1,12 @@
 import { byPosition, catalogOrder } from '../config/catalogOrder';
 import { categoryPath, hasFamilies } from '../config/catalogFilters';
-import type { CatalogData, CategoryId, Product, ProductInput, Subcategory } from '../types/catalog';
+import type { BrandInput, CatalogData, CategoryId, Industry, Product, ProductInput, Subcategory } from '../types/catalog';
 import type { ApiBrand, ApiCategory, ApiIndustry, ApiProduct, ApiTag } from '../types/liveCatalog';
+import { isValidSlug, SLUG_FORMAT_ERROR, slugify } from '../utils/slug';
 import { apiClient as api } from './client';
 import { resolveImageUrl } from './liveCatalogApi';
+
+export { isValidSlug, slugify } from '../utils/slug';
 
 async function all<T>(path: string): Promise<T[]> {
   const rows: T[] = [];
@@ -14,15 +17,15 @@ async function all<T>(path: string): Promise<T[]> {
   }
 }
 
-function slug(name: string) {
-  const value = name
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 200)
-    .replace(/^-|-$/g, '');
+function slugFromName(name: string) {
+  const value = slugify(name);
   if (!value) throw new Error('El nombre debe incluir letras o números.');
+  return value;
+}
+
+function resolveSlug(customSlug: string | undefined, fallbackName: string) {
+  const value = customSlug !== undefined ? customSlug.trim() : slugFromName(fallbackName);
+  if (!isValidSlug(value)) throw new Error(SLUG_FORMAT_ERROR);
   return value;
 }
 
@@ -59,7 +62,7 @@ async function getCatalog(): Promise<CatalogData> {
     const category = (Object.keys(roots) as CategoryId[]).find(key => roots[key] === path[0]?.id);
     if (!category) continue;
     const target = nested && path.length === 2 ? families : subcategories;
-    target.push({ id: String(c.id), name: c.name, category, parentId: c.parent_id });
+    target.push({ id: String(c.id), name: c.name, slug: c.slug, category, parentId: c.parent_id });
   }
   const products = items.sort(order.compare).map((source): Product => {
     const children = [...subcategories, ...families].filter(c => source.category_ids.includes(Number(c.id)));
@@ -70,6 +73,7 @@ async function getCatalog(): Promise<CatalogData> {
       source,
       id: source.id,
       name: source.name,
+      slug: source.slug,
       sku: source.sku ?? '',
       brand: String(source.brand_id ?? ''),
       category,
@@ -88,7 +92,7 @@ async function getCatalog(): Promise<CatalogData> {
     roots,
     brands,
     subcategories,
-    industries: industries.map((i) => ({ id: String(i.id), name: i.name })),
+    industries: industries.map((i) => ({ id: String(i.id), name: i.name, slug: i.slug })),
   };
 }
 
@@ -98,7 +102,16 @@ function sameIds(a: string[], b: string[]) {
 
 // D1 replaces each supplied relationship array. Omit untouched collections on PATCH.
 function productBody(input: ProductInput, previous?: Product) {
-  const body: Record<string, unknown> = previous ? {} : { type: 'simple', slug: slug(input.name) };
+  const body: Record<string, unknown> = previous
+    ? {}
+    : { type: 'simple', slug: resolveSlug(input.slug, input.name) };
+  if (previous && input.slug !== undefined) {
+    const nextSlug = input.slug.trim();
+    if (nextSlug !== previous.source.slug) {
+      if (!isValidSlug(nextSlug)) throw new Error(SLUG_FORMAT_ERROR);
+      body.slug = nextSlug;
+    }
+  }
   for (const key of ['name', 'published', 'featured'] as const) {
     if (input[key] !== previous?.[key]) body[key] = input[key];
   }
@@ -124,18 +137,77 @@ export const catalogApi = {
   reorder: (kind: 'categories' | 'industries' | 'products', parent: number | null, before: number[], after: number[]) =>
     api.patch('/admin/order', { kind, parent, before, after }),
   createProduct: (input: ProductInput) => api.post('/products', productBody(input)),
+  patchProduct: (id: number, body: { published?: boolean; featured?: boolean }) =>
+    api.patch('/products/' + id, body),
   async updateProduct(previous: Product, input: ProductInput) {
     const body = productBody(input, previous);
     if (Object.keys(body).length) await api.patch('/products/' + previous.id, body);
   },
   deleteProduct: (id: number) => api.delete('/products/' + id),
-  createSubcategory: (name: string, parent_id: number, prefix = '') =>
-    api.post('/categories', { name, slug: slug(prefix + name), parent_id }),
-  updateSubcategory: (id: string, name: string, parent_id: number) =>
-    api.patch('/categories/' + id, { name, parent_id }),
+  createSubcategory: (name: string, parent_id: number, prefix = '', customSlug?: string) =>
+    api.post('/categories', {
+      name,
+      slug: resolveSlug(customSlug?.trim() ? customSlug : undefined, prefix + name),
+      parent_id,
+    }),
+  async updateSubcategory(
+    previous: Subcategory,
+    input: { name: string; parent_id: number; slug?: string },
+  ) {
+    const body: Record<string, unknown> = {};
+    if (input.name !== previous.name) body.name = input.name;
+    if (input.parent_id !== previous.parentId) body.parent_id = input.parent_id;
+    if (input.slug !== undefined) {
+      const nextSlug = input.slug.trim();
+      if (nextSlug !== previous.slug) {
+        if (!isValidSlug(nextSlug)) throw new Error(SLUG_FORMAT_ERROR);
+        body.slug = nextSlug;
+      }
+    }
+    if (Object.keys(body).length) await api.patch('/categories/' + previous.id, body);
+  },
   deleteSubcategory: (id: string) => api.delete('/categories/' + id),
-  createIndustry: ({ name }: { name: string }) =>
-    api.post('/industries', { name, slug: slug(name) }),
-  updateIndustry: (id: string, input: { name: string }) => api.patch('/industries/' + id, input),
+  createIndustry: ({ name, slug }: { name: string; slug?: string }) =>
+    api.post('/industries', {
+      name,
+      slug: resolveSlug(slug?.trim() ? slug : undefined, name),
+    }),
+  async updateIndustry(previous: Industry, input: { name: string; slug?: string }) {
+    const body: Record<string, unknown> = {};
+    if (input.name !== previous.name) body.name = input.name;
+    if (input.slug !== undefined) {
+      const nextSlug = input.slug.trim();
+      if (nextSlug !== previous.slug) {
+        if (!isValidSlug(nextSlug)) throw new Error(SLUG_FORMAT_ERROR);
+        body.slug = nextSlug;
+      }
+    }
+    if (Object.keys(body).length) await api.patch('/industries/' + previous.id, body);
+  },
   deleteIndustry: (id: string) => api.delete('/industries/' + id),
+  createBrand: (input: BrandInput) =>
+    api.post<ApiBrand>('/brands', {
+      name: input.name,
+      slug: resolveSlug(input.slug, input.name),
+      description: input.description,
+      website_url: input.website_url,
+      image_url: input.image_url,
+    }),
+  async updateBrand(previous: ApiBrand, input: BrandInput) {
+    const body: Record<string, unknown> = {};
+    if (input.name !== previous.name) body.name = input.name;
+    if (input.slug !== undefined) {
+      const nextSlug = input.slug.trim();
+      if (nextSlug !== previous.slug) {
+        if (!isValidSlug(nextSlug)) throw new Error(SLUG_FORMAT_ERROR);
+        body.slug = nextSlug;
+      }
+    }
+    if (input.description !== (previous.description ?? null)) body.description = input.description;
+    if (input.website_url !== (previous.website_url ?? null)) body.website_url = input.website_url;
+    if (input.image_url !== (previous.image_url ?? null)) body.image_url = input.image_url;
+    if (Object.keys(body).length) await api.patch('/brands/' + previous.id, body);
+  },
+  deleteBrand: (id: number) => api.delete('/brands/' + id),
+  uploadBrandLogo: (file: File) => api.post<{ url: string }>('/images/brands', file),
 };

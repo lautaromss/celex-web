@@ -3,13 +3,23 @@ import type { CatalogData, CategoryId, Product } from '../../types/catalog';
 import { escapeHtml, getById } from '../../utils/dom';
 
 // Work on a copy. On PATCH the API replaces every supplied relationship array.
-export function productTaxonomy(db: CatalogData, existing: Product | undefined) {
-  const tags = new Set(existing?.source.tag_ids ?? []);
+export function productTaxonomy(
+  db: CatalogData,
+  existing: Product | undefined,
+  seed?: Product,
+) {
+  const source = existing ?? seed;
+  const tags = new Set(source?.source.tag_ids ?? []);
   const edits = new Map<string, number>();
-  const original = existing?.source.category_ids ?? [];
+  const original = source?.source.category_ids ?? [];
   const first = db.subcategories.find(s => original.includes(Number(s.id)));
   let family = first?.parentId ?? Number(db.families.find(f => original.includes(Number(f.id)))?.id || 0);
   let leaf = first ? Number(first.id) : 0;
+  let initialDivision: CategoryId = source?.category ?? 'medicion';
+  let initialFamily = family;
+  let initialLeaf = leaf;
+  let currentDivision: CategoryId = initialDivision;
+  let initialized = false;
   let changed = false;
   const container = getById('pSubcatsGrid');
   const originalGroups = original.flatMap(id => scopedFilters(db, id));
@@ -18,6 +28,13 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
     const families = db.families.filter(f => f.category === division);
     if (!families.some(f => Number(f.id) === family)) {
       family = leaf = 0;
+    }
+    currentDivision = division;
+    if (!initialized) {
+      initialDivision = division;
+      initialFamily = family;
+      initialLeaf = leaf;
+      initialized = true;
     }
     const leaves = db.subcategories.filter(c => c.parentId === family);
     const groups = scopedFilters(db, leaf || null);
@@ -35,7 +52,7 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
         ${group.options.map(o => `<option value="${o.id}" ${choice === o.id ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
         </select></div>`;
     });
-    const preserve = original.length && !changed && (!first || original.length > 1);
+    const preserve = Boolean(existing && original.length && !changed && (!first || original.length > 1));
     container.innerHTML = `
       <div class="form-field"><label for="pFamily">Familia</label>
       <select id="pFamily" class="field-select">
@@ -80,6 +97,19 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
       family = leaf = 0;
       render(division);
     },
+    hasChanges() {
+      if (currentDivision !== initialDivision) return true;
+      if (family !== initialFamily || leaf !== initialLeaf) return true;
+      if (changed && original.length > 1) return true;
+      const groups = scopedFilters(db, leaf || null);
+      for (const group of groups) {
+        const edit = edits.get(group.key);
+        if (edit === undefined) continue;
+        const initialChoice = group.options.find(o => tags.has(o.id))?.id ?? 0;
+        if (edit !== initialChoice) return true;
+      }
+      return false;
+    },
     value(published: boolean) {
       if (!leaf && (published || !existing || changed)) return null;
       const ids = new Set(tags);
@@ -101,7 +131,7 @@ export function productTaxonomy(db: CatalogData, existing: Product | undefined) 
         if (edit) ids.add(edit);
       }
       return {
-        subcategories: changed ? [String(leaf)] : existing?.subcategories ?? [],
+        subcategories: changed || !existing ? [String(leaf)] : existing.subcategories,
         tagIds: [...ids],
       };
     },

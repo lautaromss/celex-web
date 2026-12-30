@@ -8,6 +8,7 @@ const fromRoot = (relativePath: string): string =>
 function productRoute(req: { url?: string }, _res: unknown, next: () => void) {
   if (req.url?.startsWith('/producto/')) req.url = '/ficha.html';
   if (/^\/catalogo(?:\/[^/?]+)?\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/catalogo.html';
+  if (/^\/admin\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/admin.html';
   next();
 }
 

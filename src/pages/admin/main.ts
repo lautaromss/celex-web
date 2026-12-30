@@ -1,17 +1,27 @@
 import { bindOrder, orderTools } from './ordering';
 import { productTaxonomy } from './productTaxonomy';
 import { categoryPath, hasFamilies } from '../../config/catalogFilters';
+import { productPath } from '../catalog/productPath';
 import '../../styles/admin.css';
 import { catalogApi } from '../../api/catalogApi';
 import { productGallery } from './productGallery';
+import { setupProductRichText } from './richText';
+import { setupBrandsModule } from './brands';
 import { setupCataloguePdf } from './cataloguePdf';
+import { setupPasswordModal } from './passwordModal';
 import { startSession } from './session';
-import { ApiError } from '../../api/client';
+import { getErrorMessage } from './errors';
 import { extractPlainText } from '../../utils/sanitize';
+import {
+  isValidSlug,
+  SLUG_FORMAT_ERROR,
+  slugify,
+  subcategorySlugPrefix,
+} from '../../utils/slug';
 import type { CatalogData, CategoryId, Product, Subcategory } from '../../types/catalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 
-type AdminView = 'products' | 'subcategories' | 'industries' | 'pdf';
+type AdminView = 'products' | 'subcategories' | 'industries' | 'brands' | 'pdf';
 
 interface AdminFilters {
   q: string;
@@ -19,10 +29,13 @@ interface AdminFilters {
   cat: string;
   brand: string;
   ind: string;
+  featured: boolean;
+  missingImage: boolean;
 }
 
 interface AdminUIState {
   view: AdminView;
+  page: number;
   editingProductId: number | null;
   editingSubcatId: string | null;
   editingIndustryId: string | null;
@@ -32,15 +45,37 @@ interface AdminUIState {
   filters: AdminFilters;
 }
 
+const PRODUCTS_PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 150;
+
 const VIEW_META: Record<AdminView, { kicker: string; title: string }> = {
   products: { kicker: '01 / Catálogo · Productos', title: 'Gestión de Productos' },
   subcategories: { kicker: '02 / Taxonomía · Subcategorías', title: 'Gestión de Subcategorías' },
-  pdf: { kicker: '04 / Catálogo · Publicación', title: 'Catálogo PDF' },
   industries: { kicker: '03 / Taxonomía · Industrias', title: 'Gestión de Industrias' },
+  brands: { kicker: '04 / Catálogo · Marcas', title: 'Gestión de Marcas' },
+  pdf: { kicker: '05 / Catálogo · Publicación', title: 'Catálogo PDF' },
 };
+
+interface ProductDraftSnapshot {
+  name: string;
+  slug: string;
+  sku: string;
+  brand: string;
+  description: string;
+  characteristics: string;
+  published: boolean;
+  featured: boolean;
+  category: CategoryId;
+  subcategories: string[];
+  industries: string[];
+}
+
+const UNSAVED_CONFIRM_MESSAGE = 'Tenés cambios sin guardar. ¿Descartarlos y cerrar?';
 
 let db: CatalogData;
 let taxonomy: ReturnType<typeof productTaxonomy> | undefined;
+let productInitialSnapshot: ProductDraftSnapshot | null = null;
+let productSlugManual = false;
 
 function categoryName(id: string) {
   return categoryPath(db.categories, Number(id)).slice(1).map(c => c.name).join(' › ');
@@ -59,16 +94,30 @@ function categoryLabel(product: Product) {
 
 const ui: AdminUIState = {
   view: 'products',
+  page: 1,
   editingProductId: null,
   editingSubcatId: null,
   editingIndustryId: null,
   draftCategory: 'medicion',
   draftSubcats: new Set<string>(),
   draftIndustries: new Set<string>(),
-  filters: { q: '', status: '', cat: '', brand: '', ind: '' },
+  filters: { q: '', status: '', cat: '', brand: '', ind: '', featured: false, missingImage: false },
 };
 
 let toastTimer: number | undefined;
+let searchDebounceTimer: number | undefined;
+
+function cancelSearchDebounce(): void {
+  if (searchDebounceTimer !== undefined) {
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = undefined;
+  }
+}
+
+function formatProductLabel(sku: string | null | undefined, name: string): string {
+  const cleanSku = sku?.trim();
+  return cleanSku ? `${cleanSku} — ${name}` : name;
+}
 
 function showToast(title: string, msg: string): void {
   const toast = getById('toast');
@@ -76,17 +125,6 @@ function showToast(title: string, msg: string): void {
   toast.classList.add('show');
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toast.classList.remove('show'), 3200);
-}
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    if (error.status === 409)
-      return 'Ya existe un registro con ese identificador o tiene relaciones pendientes.';
-    if (error.status === 400) return 'Revisá los campos, la longitud del texto y las URL.';
-    if (error.status === 403) return 'No tenés permiso para realizar esta acción.';
-    return fallback;
-  }
-  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 async function reloadCatalog(): Promise<void> {
@@ -109,6 +147,10 @@ async function reloadCatalog(): Promise<void> {
 }
 
 function syncFilterDropdowns(): void {
+  const prevCat = ui.filters.cat;
+  const prevBrandFilter = ui.filters.brand;
+  const prevIndFilter = ui.filters.ind;
+
   const category = getById<HTMLSelectElement>('fCategory');
   category.innerHTML = '<option value="">Todas las categorías</option>' +
     db.categories.map(c => {
@@ -126,7 +168,8 @@ function syncFilterDropdowns(): void {
     db.brands
       .map((brand) => `<option value="${brand.id}">${escapeHtml(brand.name)}</option>`)
       .join('');
-  fBrand.value = prevBrand;
+  fBrand.value = db.brands.some((brand) => String(brand.id) === prevBrand) ? prevBrand : '';
+  ui.filters.brand = fBrand.value;
 
   const fInd = getById<HTMLSelectElement>('fIndustry');
   const prevInd = fInd.value;
@@ -138,71 +181,376 @@ function syncFilterDropdowns(): void {
   fInd.value = db.industries.some((ind) => ind.id === prevInd) ? prevInd : '';
   ui.filters.ind = fInd.value;
 
+  if (
+    ui.filters.cat !== prevCat ||
+    ui.filters.brand !== prevBrandFilter ||
+    ui.filters.ind !== prevIndFilter
+  ) {
+    ui.page = 1;
+  }
+
   getById<HTMLSelectElement>('pBrand').innerHTML =
     '<option value="">Sin marca</option>' +
     db.brands
       .map((brand) => `<option value="${brand.id}">${escapeHtml(brand.name)}</option>`)
       .join('');
+
+  syncOrderSubcatSelect();
+}
+
+function syncOrderSubcatSelect(): void {
+  const select = getById<HTMLSelectElement>('orderSubcatSelect');
+  const empty = getById('orderPickerEmpty');
+  const divisions: Array<{ key: CategoryId; label: string }> = [
+    { key: 'medicion', label: 'Instrumentos de Medición' },
+    { key: 'optica', label: 'Instrumentos Ópticos' },
+  ];
+
+  let totalOptions = 0;
+  const groupsHtml = divisions
+    .map(({ key, label: divLabel }) => {
+      const options = db.subcategories
+        .filter((sc) => sc.category === key)
+        .map((sc) => {
+          const count = db.products.filter((p) =>
+            p.source.category_ids.includes(Number(sc.id)),
+          ).length;
+          return { sc, count };
+        })
+        .filter(({ count }) => count >= 2)
+        .map(({ sc, count }) => {
+          totalOptions += 1;
+          const display = categoryName(sc.id) || sc.name;
+          const selected = ui.filters.cat === sc.id ? ' selected' : '';
+          return `<option value="${escapeHtml(sc.id)}"${selected}>${escapeHtml(display)} (${count} productos)</option>`;
+        })
+        .join('');
+      return options ? `<optgroup label="${escapeHtml(divLabel)}">${options}</optgroup>` : '';
+    })
+    .filter(Boolean)
+    .join('');
+
+  select.innerHTML =
+    `<option value="">Elegí una subcategoría para ordenar…</option>` + groupsHtml;
+  select.hidden = totalOptions === 0;
+  empty.hidden = totalOptions > 0;
+}
+
+function setOrderPickerOpen(open: boolean): void {
+  const bar = getById('orderPickerBar');
+  const btn = getById<HTMLButtonElement>('openOrderPickerBtn');
+  bar.hidden = !open;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    syncOrderSubcatSelect();
+    const select = getById<HTMLSelectElement>('orderSubcatSelect');
+    if (!select.hidden) select.focus();
+  }
+}
+
+function enterProductReorderMode(subcategoryId: string): void {
+  if (!db) return;
+  if (ui.view !== 'products') {
+    switchView('products');
+  }
+  cancelSearchDebounce();
+  ui.page = 1;
+  ui.filters = {
+    q: '',
+    status: '',
+    cat: subcategoryId,
+    brand: '',
+    ind: '',
+    featured: false,
+    missingImage: false,
+  };
+  getById<HTMLInputElement>('fSearch').value = '';
+  getById<HTMLSelectElement>('fStatus').value = '';
+  getById<HTMLSelectElement>('fCategory').value = subcategoryId;
+  getById<HTMLSelectElement>('fBrand').value = '';
+  getById<HTMLSelectElement>('fIndustry').value = '';
+  getById<HTMLInputElement>('fFeatured').checked = false;
+  getById<HTMLInputElement>('fMissingImage').checked = false;
+  setOrderPickerOpen(false);
+  renderProducts();
+  const banner = getById('orderBanner');
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  banner.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function exitProductReorderMode(): void {
+  cancelSearchDebounce();
+  ui.page = 1;
+  ui.filters.cat = '';
+  getById<HTMLSelectElement>('fCategory').value = '';
+  setOrderPickerOpen(false);
+  renderProducts();
 }
 
 function renderSummary(): void {
   const drafts = db.products.filter((p) => !p.published).length;
+  const published = db.products.length - drafts;
+  const featured = db.products.filter((p) => p.featured).length;
   const medS = db.subcategories.filter((s) => s.category === 'medicion').length;
   const optS = db.subcategories.filter((s) => s.category === 'optica').length;
 
   getById('navCountProducts').textContent = String(db.products.length);
   getById('navCountSubcats').textContent = String(db.subcategories.length);
   getById('navCountIndustries').textContent = String(db.industries.length);
+  getById('navCountBrands').textContent = String(db.brands.length);
 
   getById('kpiBrands').textContent = String(db.brands.length);
   getById('kpiTotal').textContent = String(db.products.length);
   getById('kpiSplit').textContent =
-    `${db.products.length - drafts} publicados · ${drafts} borradores`;
+    `${published} publicados · ${drafts} borradores · ${featured} destacados`;
   getById('kpiSubcats').textContent = String(db.subcategories.length);
   getById('kpiSubSplit').textContent = `${medS} Medición · ${optS} Óptica`;
   getById('kpiIndustries').textContent = String(db.industries.length);
 }
 
+function liveProductUrl(product: Product): string | null {
+  if (!product.published || !product.source.slug.trim()) return null;
+  return productPath({ slug: product.source.slug, id: product.id });
+}
+
+function productStatusBadges(product: Product): string {
+  const pubClass = product.published ? 'published-label' : 'draft-label';
+  const pubText = product.published ? 'Publicado' : 'Borrador';
+  const pubAria = product.published
+    ? `Publicado — mover ${product.name} a borrador`
+    : `Borrador — publicar ${product.name}`;
+  const featClass = product.featured ? 'featured-label' : 'featured-off-label';
+  const featText = product.featured
+    ? '<span class="featured-star" aria-hidden="true">★</span> Destacado'
+    : '<span class="featured-star-off" aria-hidden="true">☆</span> Destacar';
+  const featAria = product.featured
+    ? `Destacado — quitar ${product.name} de destacados`
+    : `Destacar ${product.name}`;
+
+  return `<span class="prod-status-badges"><button type="button" class="status-toggle ${pubClass}" aria-pressed="${product.published ? 'true' : 'false'}" aria-label="${escapeHtml(pubAria)}" title="${product.published ? 'Mover a borrador' : 'Publicar producto'}" data-toggle-published="${product.id}">${pubText}</button><button type="button" class="status-toggle ${featClass}" aria-pressed="${product.featured ? 'true' : 'false'}" aria-label="${escapeHtml(featAria)}" title="${product.featured ? 'Quitar de destacados' : 'Marcar como destacado'}" data-toggle-featured="${product.id}">${featText}</button></span>`;
+}
+
+function productLiveLinkHtml(product: Product): string {
+  const url = liveProductUrl(product);
+  if (!url) return '';
+  return `<a href="${escapeHtml(url)}" class="btn btn-outline btn-sm prod-live-link" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`Ver ${product.name} en el sitio`)}">Ver <span aria-hidden="true">↗</span></a>`;
+}
+
+function normalizeProductSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/n\u0303/g, 'ñ') // Keep the Spanish letter ñ distinct from n.
+    .replace(/\p{M}/gu, '');
+}
+
 function getFilteredProducts(): Product[] {
-  const query = ui.filters.q.trim().toLowerCase();
+  const query = normalizeProductSearch(ui.filters.q.trim());
   const branch = new Set(db.categories
     .filter(c => categoryPath(db.categories, c.id).some(a => a.id === Number(ui.filters.cat)))
     .map(c => c.id));
   return db.products.filter((product) => {
     if (ui.filters.status && ui.filters.status !== (product.published ? 'published' : 'draft'))
       return false;
+    if (ui.filters.featured && !product.featured) return false;
+    if (ui.filters.missingImage && product.image) return false;
     if (ui.filters.cat === 'none' ? product.source.category_ids.length > 0 :
         ui.filters.cat && !product.source.category_ids.some(id => branch.has(id))) return false;
     if (ui.filters.brand && product.brand !== ui.filters.brand) return false;
     if (ui.filters.ind && !product.industries.includes(ui.filters.ind)) return false;
     if (query) {
-      const hay =
-        `${product.sku} ${product.name} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`.toLowerCase();
+      const hay = normalizeProductSearch(
+        `#${product.id} ${product.id} ${product.sku} ${product.name} ${product.slug} ${product.description} ${product.characteristics} ${label(db.brands, product.brand)} ${product.subcategories.map((id) => categoryName(id)).join(' ')}`,
+      );
       if (!hay.includes(query)) return false;
     }
     return true;
   });
 }
 
-function renderProducts(): void {
+function buildPaginationItems(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, idx) => idx + 1);
+  }
+  const pages = new Set<number>([1, total, current]);
+  if (current > 1) pages.add(current - 1);
+  if (current < total) pages.add(current + 1);
+  if (current <= 2) pages.add(3);
+  if (current >= total - 1) pages.add(total - 2);
+
+  const sorted = Array.from(pages)
+    .filter((page) => page >= 1 && page <= total)
+    .sort((a, b) => a - b);
+
+  const items: Array<number | 'ellipsis'> = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const page = sorted[i]!;
+    const prev = sorted[i - 1];
+    if (prev !== undefined) {
+      if (page - prev === 2) items.push(prev + 1);
+      else if (page - prev > 2) items.push('ellipsis');
+    }
+    items.push(page);
+  }
+  return items;
+}
+
+function goToProductsPage(page: number, focusHint?: 'prev' | 'next' | 'page'): void {
+  ui.page = page;
+  renderProducts(focusHint);
+  const view = getById('view-products');
+  const target = view.querySelector<HTMLElement>('.filter-bar') ?? view;
+  if (target.getBoundingClientRect().top < 80) {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+function renderProductsPagination(
+  totalItems: number,
+  totalPages: number,
+  start: number,
+  visibleCount: number,
+  show: boolean,
+  focusHint?: 'prev' | 'next' | 'page',
+): void {
+  const nav = getById('productsPagination');
+  if (!show) {
+    nav.hidden = true;
+    nav.innerHTML = '';
+    return;
+  }
+
+  const rangeStart = start + 1;
+  const rangeEnd = start + visibleCount;
+  const pagesHtml = buildPaginationItems(ui.page, totalPages)
+    .map((item) => {
+      if (item === 'ellipsis') {
+        return '<span class="page-ellipsis" aria-hidden="true">…</span>';
+      }
+      const isCurrent = item === ui.page;
+      return `<button type="button" class="page-btn${isCurrent ? ' active' : ''}" data-page="${item}" aria-label="Página ${item}"${isCurrent ? ' aria-current="page"' : ''}>${item}</button>`;
+    })
+    .join('');
+
+  nav.hidden = false;
+  nav.innerHTML = `
+    <span class="admin-pagination-summary">Mostrando ${rangeStart}–${rangeEnd} de ${totalItems} · Página ${ui.page} de ${totalPages}</span>
+    <div class="admin-pagination-controls">
+      <button type="button" class="page-btn page-nav-btn" data-page-nav="prev" data-page="${ui.page - 1}" ${ui.page <= 1 ? 'disabled' : ''}>← Anterior</button>
+      <div class="admin-pagination-pages">${pagesHtml}</div>
+      <button type="button" class="page-btn page-nav-btn" data-page-nav="next" data-page="${ui.page + 1}" ${ui.page >= totalPages ? 'disabled' : ''}>Siguiente →</button>
+    </div>
+  `;
+
+  queryAll<HTMLButtonElement>('[data-page]', nav).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      const nextPage = Number(btn.dataset.page);
+      if (!Number.isFinite(nextPage) || nextPage === ui.page) return;
+      const navType = btn.dataset.pageNav as 'prev' | 'next' | undefined;
+      goToProductsPage(nextPage, navType ?? 'page');
+    });
+  });
+
+  if (focusHint) {
+    const preferred =
+      focusHint === 'prev'
+        ? nav.querySelector<HTMLButtonElement>('[data-page-nav="prev"]:not(:disabled)')
+        : focusHint === 'next'
+          ? nav.querySelector<HTMLButtonElement>('[data-page-nav="next"]:not(:disabled)')
+          : null;
+    const fallback = nav.querySelector<HTMLButtonElement>('[aria-current="page"]');
+    (preferred ?? fallback)?.focus({ preventScroll: true });
+  }
+}
+
+function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
   const list = getFilteredProducts();
-  const { cat, q, brand, ind, status } = ui.filters;
+  const { cat, q, brand, ind, status, featured, missingImage } = ui.filters;
   const leaf = db.subcategories.find(s => s.id === cat);
-  const filtered = Boolean(q.trim() || brand || ind || status);
-  const complete = leaf && !filtered && list.every(p => p.source.category_ids.length === 1);
-  const tools = (p: Product, i: number) => complete ? orderTools(p.sku || p.name, i, list.length) : '';
+  const filtered = Boolean(q.trim() || brand || ind || status || featured || missingImage);
+  const complete = Boolean(leaf && !filtered && list.every(p => p.source.category_ids.length === 1));
+
+  const totalPages = Math.max(1, Math.ceil(list.length / PRODUCTS_PAGE_SIZE));
+  ui.page = complete ? 1 : Math.min(Math.max(1, ui.page), totalPages);
+  const start = complete ? 0 : (ui.page - 1) * PRODUCTS_PAGE_SIZE;
+  const visible = complete ? list : list.slice(start, start + PRODUCTS_PAGE_SIZE);
+  const showPagination = !complete && totalPages > 1;
+
+  const tools = (p: Product, i: number) => complete ? orderTools(p.sku.trim() || p.name, i, visible.length) : '';
   const group = db.categories.find(c => c.id === Number(cat));
   const path = group ? categoryPath(db.categories, group.id).map(c => c.name).join(' › ') + ' · ' : '';
-  getById('orderHint').textContent = path + `${list.length} ${list.length === 1 ? 'producto' : 'productos'} · ` + (
-    !leaf ? 'Elegí una subcategoría para ordenar sus productos.' :
-    filtered ? 'Quitá los demás filtros para ordenar la subcategoría completa.' :
-    !complete ? 'Revisá los productos con más de una categoría antes de ordenar.' :
-    list.length < 2 ? 'Se necesitan dos productos para cambiar el orden.' :
-    'Arrastrá los productos o usá las flechas. Cada cambio se guarda automáticamente.'
-  );
+  const blockingProducts =
+    leaf && !filtered && !complete
+      ? list.filter((p) => p.source.category_ids.length !== 1)
+      : [];
+  const reorderActive = complete && list.length >= 2;
+  const orderBanner = getById('orderBanner');
+  const orderBannerActions = getById('orderBannerActions');
+  const openOrderBtn = getById<HTMLButtonElement>('openOrderPickerBtn');
+  openOrderBtn.classList.toggle('is-active', reorderActive);
+  openOrderBtn.innerHTML = reorderActive
+    ? '<span aria-hidden="true">⠿</span> Cambiar subcategoría'
+    : '<span aria-hidden="true">⠿</span> Ordenar productos';
+
+  const pageNote = showPagination
+    ? ` · Página ${ui.page} de ${totalPages}`
+    : complete && list.length > PRODUCTS_PAGE_SIZE
+      ? ' (vista completa para ordenar)'
+      : '';
+  const hintPrefix = reorderActive ? 'Modo ordenamiento activo · ' : '';
+  getById('orderHint').textContent =
+    hintPrefix +
+    path +
+    `${list.length} ${list.length === 1 ? 'producto' : 'productos'}${pageNote} · ` +
+    (!leaf
+      ? 'Elegí una subcategoría para ordenar sus productos.'
+      : filtered
+        ? 'Quitá los demás filtros para ordenar la subcategoría completa.'
+        : !complete
+          ? 'Revisá los productos con más de una categoría antes de ordenar.'
+          : list.length < 2
+            ? 'Se necesitan dos productos para cambiar el orden.'
+            : 'Arrastrá los productos o usá las flechas. Cada cambio se guarda automáticamente.');
+
+  if (reorderActive) {
+    orderBanner.dataset.orderState = 'active';
+    orderBannerActions.hidden = false;
+    orderBannerActions.innerHTML =
+      '<button type="button" class="btn btn-outline btn-sm" id="exitOrderModeBtn">Salir de ordenamiento</button>';
+    getById('exitOrderModeBtn').addEventListener('click', exitProductReorderMode);
+  } else if (leaf && filtered) {
+    orderBanner.dataset.orderState = 'blocked';
+    orderBannerActions.hidden = false;
+    orderBannerActions.innerHTML =
+      '<button type="button" class="btn btn-primary btn-sm" id="clearFiltersForOrderBtn">Quitar filtros y ordenar</button>';
+    getById('clearFiltersForOrderBtn').addEventListener('click', () =>
+      enterProductReorderMode(leaf.id),
+    );
+  } else if (blockingProducts.length > 0) {
+    orderBanner.dataset.orderState = 'blocked';
+    orderBannerActions.hidden = false;
+    orderBannerActions.innerHTML =
+      '<span class="order-blocking-label">Con varias categorías:</span>' +
+      blockingProducts
+        .map(
+          (p) =>
+            `<button type="button" class="pdf-missing-chip" data-edit-blocking-prod="${p.id}">Editar: ${escapeHtml(formatProductLabel(p.sku, p.name))}</button>`,
+        )
+        .join('');
+    queryAll<HTMLButtonElement>('[data-edit-blocking-prod]', orderBannerActions).forEach((btn) =>
+      btn.addEventListener('click', () => openProductDrawer(Number(btn.dataset.editBlockingProd))),
+    );
+  } else {
+    orderBanner.dataset.orderState = 'idle';
+    orderBannerActions.hidden = true;
+    orderBannerActions.innerHTML = '';
+  }
+  syncOrderSubcatSelect();
   getById('emptyProducts').hidden = list.length > 0;
 
-  getById('productsTableBody').innerHTML = list
+  getById('productsTableBody').innerHTML = visible
     .map(
       (p, i) => `
       <tr data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
@@ -213,7 +561,7 @@ function renderProducts(): void {
               ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : `<span style="font-size:10px;color:var(--ink-light);">N/A</span>`}
             </div>
             <div style="min-width:0;">
-              <div class="prod-sku">${p.published ? '' : '<span class="draft-label">Borrador</span> '}${escapeHtml(p.sku)}</div>
+              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)}</span><span class="prod-brand-inline">${p.sku.trim() ? ' · ' : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <div class="prod-desc-short">${escapeHtml(previews.get(p.id)?.description)}</div>
               ${p.characteristics ? `<div class="prod-char-short">${escapeHtml(previews.get(p.id)?.specs)}</div>` : ''}
@@ -238,7 +586,9 @@ function renderProducts(): void {
         </td>
         <td>
           <div class="row-actions">
+            ${productLiveLinkHtml(p)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}">Duplicar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
         </td>
@@ -247,15 +597,17 @@ function renderProducts(): void {
     )
     .join('');
 
-  getById('mobileProductsList').innerHTML = list.length
-    ? list
+  const mobileList = getById('mobileProductsList');
+  mobileList.classList.toggle('mobile-cards--reordering', reorderActive);
+  mobileList.innerHTML = visible.length
+    ? visible
         .map(
           (p, i) => `
         <article class="m-prod-card" data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
           <div class="m-prod-top">
             <div class="prod-thumb">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : ''}</div>
             <div style="min-width:0;flex:1;">
-              <div class="prod-sku">${p.published ? '' : '<span class="draft-label">Borrador</span> '}${escapeHtml(p.sku)} · ${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</div>
+              <div class="prod-sku">${productStatusBadges(p)}<span>${p.sku.trim() ? `${escapeHtml(p.sku.trim())} · ` : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <span class="cat-badge ${p.category}" style="margin-top:4px;">${categoryLabel(p)}</span>
             </div>
@@ -264,7 +616,9 @@ function renderProducts(): void {
           <div class="tag-list">${p.subcategories.map((s) => `<span class="mini-tag">${escapeHtml(categoryName(s))}</span>`).join('')}</div>
           <div class="m-prod-actions">
             ${tools(p, i)}
+            ${productLiveLinkHtml(p)}
             <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}">Duplicar</button>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
           </div>
         </article>
@@ -273,29 +627,88 @@ function renderProducts(): void {
         .join('')
     : `<div class="empty-banner" style="background:#fff;border:1px solid var(--rule);"><h3>Sin productos</h3><p>Limpiá los filtros o creá uno nuevo.</p></div>`;
 
+  renderProductsPagination(list.length, totalPages, start, visible.length, showPagination, focusHint);
+
   if (complete) {
     bindOrder(getById('productsTableBody'), 'products', reloadCatalog, showToast);
     bindOrder(getById('mobileProductsList'), 'products', reloadCatalog, showToast);
   }
+  queryAll<HTMLButtonElement>('[data-toggle-published]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      void toggleProductFlag(Number(btn.dataset.togglePublished), 'published', btn),
+    ),
+  );
+  queryAll<HTMLButtonElement>('[data-toggle-featured]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      void toggleProductFlag(Number(btn.dataset.toggleFeatured), 'featured', btn),
+    ),
+  );
   queryAll<HTMLButtonElement>('[data-edit-prod]').forEach((btn) =>
     btn.addEventListener('click', () => openProductDrawer(Number(btn.dataset.editProd))),
+  );
+  queryAll<HTMLButtonElement>('[data-dup-prod]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      openProductDrawer(null, { duplicateFromId: Number(btn.dataset.dupProd) }),
+    ),
   );
   queryAll<HTMLButtonElement>('[data-del-prod]').forEach((btn) =>
     btn.addEventListener('click', () => void deleteProduct(Number(btn.dataset.delProd))),
   );
 }
 
+async function toggleProductFlag(
+  id: number,
+  field: 'published' | 'featured',
+  button: HTMLButtonElement,
+): Promise<void> {
+  const product = db.products.find((item) => item.id === id);
+  if (!product || button.disabled) return;
+  const nextValue = !product[field];
+  button.disabled = true;
+  try {
+    await catalogApi.patchProduct(id, { [field]: nextValue });
+  } catch (error) {
+    button.disabled = false;
+    showToast(
+      'No se pudo actualizar',
+      getErrorMessage(error, 'Error al actualizar el estado del producto.'),
+    );
+    return;
+  }
+
+  try {
+    await reloadCatalog();
+  } catch {
+    button.disabled = false;
+    return;
+  }
+
+  const display = product.sku.trim() || product.name;
+  if (field === 'published') {
+    showToast(
+      nextValue ? 'Producto publicado' : 'Movido a borrador',
+      `${display} ${nextValue ? 'ya está visible en el catálogo público.' : 'se ocultó del catálogo público.'}`,
+    );
+  } else {
+    showToast(
+      nextValue ? 'Producto destacado' : 'Quitado de destacados',
+      `${display} ${nextValue ? 'se marcó como destacado.' : 'ya no figura como destacado.'}`,
+    );
+  }
+}
+
 async function deleteProduct(id: number): Promise<void> {
   const product = db.products.find((item) => item.id === id);
   if (!product) return;
-  if (!window.confirm(`¿Eliminar el producto "${product.sku} — ${product.name}" del catálogo?`)) {
+  const display = formatProductLabel(product.sku, product.name);
+  if (!window.confirm(`¿Eliminar el producto "${display}" del catálogo?`)) {
     return;
   }
 
   try {
     await catalogApi.deleteProduct(id);
     await reloadCatalog();
-    showToast('Producto eliminado', `${product.sku} fue removido del catálogo.`);
+    showToast('Producto eliminado', `${display} fue removido del catálogo.`);
   } catch (error) {
     showToast('Error al eliminar', getErrorMessage(error, 'No se pudo eliminar el producto.'));
   }
@@ -317,9 +730,34 @@ function parentChoices(selected?: number, family?: boolean) {
   }).join('');
 }
 
+function computeNewSubcatSlug(name: string, parentId: number, customSlug: string): string {
+  const custom = customSlug.trim();
+  if (custom) return custom;
+  if (!name.trim() || !db) return '';
+  const parentFamily = db.families.find((f) => Number(f.id) === parentId);
+  const prefix = subcategorySlugPrefix(hasFamilies(db.categories), parentFamily?.slug);
+  return slugify(prefix + name);
+}
+
+function syncNewSubcatSlugPreview(): void {
+  const name = getById<HTMLInputElement>('newSubcatName').value;
+  const parent = Number(getById<HTMLSelectElement>('newSubcatCat').value);
+  const custom = getById<HTMLInputElement>('newSubcatSlug').value;
+  const preview = computeNewSubcatSlug(name, parent, custom);
+  getById('newSubcatSlugPreview').innerHTML = `URL pública: <code>/catalogo/${escapeHtml(preview || '—')}</code>`;
+}
+
+function syncNewIndustrySlugPreview(): void {
+  const name = getById<HTMLInputElement>('newIndustryName').value;
+  const custom = getById<HTMLInputElement>('newIndustrySlug').value.trim();
+  const preview = custom || slugify(name);
+  getById('newIndustrySlugPreview').innerHTML = `URL pública: <code>/catalogo?industry=${escapeHtml(preview || '—')}</code>`;
+}
+
 function renderSubcategories(): void {
   const addParent = getById<HTMLSelectElement>('newSubcatCat');
   addParent.innerHTML = parentChoices(Number(addParent.value) || Number(db.families[0]?.id));
+  syncNewSubcatSlugPreview();
   const med = db.subcategories.filter((s) => s.category === 'medicion');
   const opt = db.subcategories.filter((s) => s.category === 'optica');
   getById('subCountMedicion').textContent = `${med.length} subcategorías`;
@@ -346,12 +784,28 @@ function renderSubcategories(): void {
 
         if (ui.editingSubcatId === sc.id) {
           return `
-            <div class="tax-row">
+            <div class="tax-row tax-row-editing">
               <div class="inline-edit-wrap">
-                <input type="text" class="field-input" id="editSubName" aria-label="Nombre" value="${escapeHtml(sc.name)}" />
-                <select class="field-select" id="editSubCat" aria-label="Categoría padre">
-                  ${parentChoices(sc.parentId, family)}
-                </select>
+                <div class="inline-edit-fields">
+                  <input type="text" class="field-input" id="editSubName" aria-label="Nombre de subcategoría" value="${escapeHtml(sc.name)}" />
+                  <select class="field-select" id="editSubCat" aria-label="Categoría padre">
+                    ${parentChoices(sc.parentId, family)}
+                  </select>
+                  <input
+                    type="text"
+                    class="field-input field-mono"
+                    id="editSubSlug"
+                    maxlength="200"
+                    autocapitalize="none"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Slug de subcategoría"
+                    value="${escapeHtml(sc.slug)}"
+                  />
+                </div>
+                <p class="slug-warn inline-slug-warn" id="editSubSlugWarn" hidden>
+                  Cambiar el slug modifica la URL pública (<code>/catalogo/${escapeHtml(sc.slug)}</code>) y puede romper enlaces existentes.
+                </p>
               </div>
               <div class="row-actions">
                 <button type="button" class="btn btn-primary btn-sm" data-save-sub="${escapeHtml(sc.id)}">Guardar</button>
@@ -366,10 +820,14 @@ function renderSubcategories(): void {
             ${ui.editingSubcatId ? '' : orderTools(sc.name, index, peers.length)}
             <div class="tax-row-info">
               <span class="tax-idx">${family ? '▾' : String(index + 1).padStart(2, '0')}</span>
-              <span class="tax-name">${escapeHtml(sc.name)}</span>
+              <div class="tax-name-block">
+                <span class="tax-name">${escapeHtml(sc.name)}</span>
+                <span class="tax-slug">${escapeHtml(sc.slug)}</span>
+              </div>
               <span class="tax-usage">${count} ${count === 1 ? 'prod.' : 'prods.'}</span>
             </div>
             <div class="row-actions">
+              ${!family && count >= 2 ? `<button type="button" class="btn btn-outline btn-sm" data-order-sub-products="${escapeHtml(sc.id)}" aria-label="${escapeHtml(`Ordenar productos de ${sc.name}`)}">Ordenar productos</button>` : ''}
               <button type="button" class="btn btn-outline btn-sm" data-edit-sub="${escapeHtml(sc.id)}">Editar</button>
               <button type="button" class="btn btn-danger-outline btn-sm" data-del-sub="${escapeHtml(sc.id)}" ${children.length || count ? 'disabled title="Contiene productos o subcategorías"' : ''}>Eliminar</button>
             </div>
@@ -383,6 +841,13 @@ function renderSubcategories(): void {
   renderList(med, 'medicion', 'subcatListMedicion');
   renderList(opt, 'optica', 'subcatListOptica');
 
+  queryAll<HTMLButtonElement>('[data-order-sub-products]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.orderSubProducts;
+      if (id) enterProductReorderMode(id);
+    }),
+  );
+
   queryAll<HTMLButtonElement>('[data-edit-sub]').forEach((btn) =>
     btn.addEventListener('click', () => {
       ui.editingSubcatId = btn.dataset.editSub ?? null;
@@ -390,6 +855,20 @@ function renderSubcategories(): void {
       document.getElementById('editSubName')?.focus();
     }),
   );
+
+  const editSubSlug = document.getElementById('editSubSlug') as HTMLInputElement | null;
+  const editSubSlugWarn = document.getElementById('editSubSlugWarn');
+  if (editSubSlug && editSubSlugWarn && ui.editingSubcatId) {
+    const current = [...db.families, ...db.subcategories].find((item) => item.id === ui.editingSubcatId);
+    if (current) {
+      editSubSlug.addEventListener('input', () => {
+        const changed = editSubSlug.value.trim() !== current.slug;
+        editSubSlugWarn.hidden = !changed;
+        if (changed) editSubSlug.setAttribute('aria-describedby', 'editSubSlugWarn');
+        else editSubSlug.removeAttribute('aria-describedby');
+      });
+    }
+  }
 
   document.getElementById('cancelEditSub')?.addEventListener('click', () => {
     ui.editingSubcatId = null;
@@ -399,12 +878,26 @@ function renderSubcategories(): void {
   queryAll<HTMLButtonElement>('[data-save-sub]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.saveSub;
-      const newName = getById<HTMLInputElement>('editSubName').value.trim();
+      const sc = [...db.families, ...db.subcategories].find((item) => item.id === id);
+      const nameEl = getById<HTMLInputElement>('editSubName');
+      const slugEl = getById<HTMLInputElement>('editSubSlug');
+      const newName = nameEl.value.trim();
       const newCat = Number(getById<HTMLSelectElement>('editSubCat').value);
-      if (!id || !newName) return;
+      const newSlug = slugEl.value.trim();
+      if (!sc) return;
+      if (!newName) {
+        showToast('Nombre obligatorio', 'Completá el nombre de la subcategoría.');
+        nameEl.focus();
+        return;
+      }
+      if (!newSlug || !isValidSlug(newSlug)) {
+        showToast('Slug inválido', SLUG_FORMAT_ERROR);
+        slugEl.focus();
+        return;
+      }
 
       try {
-        await catalogApi.updateSubcategory(id, newName, newCat);
+        await catalogApi.updateSubcategory(sc, { name: newName, parent_id: newCat, slug: newSlug });
         ui.editingSubcatId = null;
         await reloadCatalog();
         showToast(
@@ -414,7 +907,11 @@ function renderSubcategories(): void {
       } catch (error) {
         showToast(
           'No se pudo actualizar',
-          getErrorMessage(error, 'Error al actualizar la subcategoría.'),
+          getErrorMessage(
+            error,
+            'Error al actualizar la subcategoría.',
+            'Ya existe una subcategoría con ese slug. Probá ingresando un slug diferente.',
+          ),
         );
       }
     }),
@@ -425,22 +922,28 @@ function renderSubcategories(): void {
       const id = btn.dataset.delSub;
       const sc = [...db.families, ...db.subcategories].find((item) => item.id === id);
       if (!sc) return;
-      if (
-        !window.confirm(
-          `¿Eliminar la subcategoría "${sc.name}"? Primero debés desvincularla de todos los productos.`,
-        )
-      ) {
+      const isFamily = db.families.includes(sc);
+      const confirmMsg = isFamily
+        ? `¿Eliminar la familia "${sc.name}"? Esta acción no se puede deshacer.`
+        : `¿Eliminar la subcategoría "${sc.name}"? Esta acción no se puede deshacer.`;
+      if (!window.confirm(confirmMsg)) {
         return;
       }
 
       try {
         await catalogApi.deleteSubcategory(sc.id);
         await reloadCatalog();
-        showToast('Subcategoría eliminada', `"${sc.name}" fue eliminada.`);
+        showToast(
+          isFamily ? 'Familia eliminada' : 'Subcategoría eliminada',
+          `"${sc.name}" fue eliminada.`,
+        );
       } catch (error) {
         showToast(
           'Error al eliminar',
-          getErrorMessage(error, 'No se pudo eliminar la subcategoría.'),
+          getErrorMessage(
+            error,
+            isFamily ? 'No se pudo eliminar la familia.' : 'No se pudo eliminar la subcategoría.',
+          ),
         );
       }
     }),
@@ -448,16 +951,33 @@ function renderSubcategories(): void {
 }
 
 function renderIndustries(): void {
+  syncNewIndustrySlugPreview();
   getById('indTotalBadge').textContent = `${db.industries.length} rubros`;
   getById('industriesManageList').innerHTML = db.industries
     .map((ind, idx) => {
       const count = db.products.filter((p) => p.industries.includes(ind.id)).length;
       if (ui.editingIndustryId === ind.id) {
         return `
-          <div class="tax-row">
+          <div class="tax-row tax-row-editing">
             <div class="inline-edit-wrap">
-              <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
-              <input type="text" class="field-input" id="editIndName" value="${escapeHtml(ind.name)}" />
+              <div class="inline-edit-fields">
+                <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
+                <input type="text" class="field-input" id="editIndName" aria-label="Nombre de industria" value="${escapeHtml(ind.name)}" />
+                <input
+                  type="text"
+                  class="field-input field-mono"
+                  id="editIndSlug"
+                  maxlength="200"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-label="Slug de industria"
+                  value="${escapeHtml(ind.slug)}"
+                />
+              </div>
+              <p class="slug-warn inline-slug-warn" id="editIndSlugWarn" hidden>
+                Cambiar el slug modifica la URL pública (<code>/catalogo?industry=${escapeHtml(ind.slug)}</code>) y puede romper enlaces existentes.
+              </p>
             </div>
             <div class="row-actions">
               <button type="button" class="btn btn-primary btn-sm" data-save-ind="${escapeHtml(ind.id)}">Guardar</button>
@@ -472,7 +992,10 @@ function renderIndustries(): void {
           ${ui.editingIndustryId ? '' : orderTools(ind.name, idx, db.industries.length)}
           <div class="tax-row-info">
             <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
-            <span class="tax-name">${escapeHtml(ind.name)}</span>
+            <div class="tax-name-block">
+              <span class="tax-name">${escapeHtml(ind.name)}</span>
+              <span class="tax-slug">${escapeHtml(ind.slug)}</span>
+            </div>
             <span class="tax-usage">${count} ${count === 1 ? 'producto' : 'productos'}</span>
           </div>
           <div class="row-actions">
@@ -493,6 +1016,20 @@ function renderIndustries(): void {
     }),
   );
 
+  const editIndSlug = document.getElementById('editIndSlug') as HTMLInputElement | null;
+  const editIndSlugWarn = document.getElementById('editIndSlugWarn');
+  if (editIndSlug && editIndSlugWarn && ui.editingIndustryId) {
+    const current = db.industries.find((item) => item.id === ui.editingIndustryId);
+    if (current) {
+      editIndSlug.addEventListener('input', () => {
+        const changed = editIndSlug.value.trim() !== current.slug;
+        editIndSlugWarn.hidden = !changed;
+        if (changed) editIndSlug.setAttribute('aria-describedby', 'editIndSlugWarn');
+        else editIndSlug.removeAttribute('aria-describedby');
+      });
+    }
+  }
+
   document.getElementById('cancelEditInd')?.addEventListener('click', () => {
     ui.editingIndustryId = null;
     renderIndustries();
@@ -501,18 +1038,36 @@ function renderIndustries(): void {
   queryAll<HTMLButtonElement>('[data-save-ind]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.saveInd;
-      const newName = getById<HTMLInputElement>('editIndName').value.trim();
-      if (!id || !newName) return;
+      const ind = db.industries.find((item) => item.id === id);
+      const nameEl = getById<HTMLInputElement>('editIndName');
+      const slugEl = getById<HTMLInputElement>('editIndSlug');
+      const newName = nameEl.value.trim();
+      const newSlug = slugEl.value.trim();
+      if (!ind) return;
+      if (!newName) {
+        showToast('Nombre obligatorio', 'Completá el nombre de la industria.');
+        nameEl.focus();
+        return;
+      }
+      if (!newSlug || !isValidSlug(newSlug)) {
+        showToast('Slug inválido', SLUG_FORMAT_ERROR);
+        slugEl.focus();
+        return;
+      }
 
       try {
-        await catalogApi.updateIndustry(id, { name: newName });
+        await catalogApi.updateIndustry(ind, { name: newName, slug: newSlug });
         ui.editingIndustryId = null;
         await reloadCatalog();
         showToast('Industria actualizada', `"${newName}" fue actualizada en todo el catálogo.`);
       } catch (error) {
         showToast(
           'No se pudo actualizar',
-          getErrorMessage(error, 'Error al actualizar la industria.'),
+          getErrorMessage(
+            error,
+            'Error al actualizar la industria.',
+            'Ya existe una industria con ese slug. Probá ingresando un slug diferente.',
+          ),
         );
       }
     }),
@@ -523,11 +1078,12 @@ function renderIndustries(): void {
       const id = btn.dataset.delInd;
       const ind = db.industries.find((item) => item.id === id);
       if (!ind) return;
-      if (
-        !window.confirm(
-          `¿Eliminar la industria "${ind.name}"? Se quitará de los productos asociados.`,
-        )
-      ) {
+      const count = db.products.filter((p) => p.industries.includes(ind.id)).length;
+      const confirmMsg =
+        count > 0
+          ? `¿Eliminar la industria "${ind.name}"? Se quitará de ${count} ${count === 1 ? 'producto asociado' : 'productos asociados'}.`
+          : `¿Eliminar la industria "${ind.name}"? No tiene productos asociados.`;
+      if (!window.confirm(confirmMsg)) {
         return;
       }
 
@@ -608,26 +1164,138 @@ function syncCategoryRadioUI(): void {
   });
 }
 
-function openProductDrawer(productId: number | null = null): void {
+function sortedSet(set: Set<string>): string[] {
+  return Array.from(set).sort();
+}
+
+function sameList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function syncProductSlugUI(): void {
+  const slugInput = getById<HTMLInputElement>('pSlug');
+  const preview = getById('pSlugPreview');
+  const warn = getById('pSlugWarn');
+  const value = slugInput.value.trim();
+  preview.innerHTML = `URL pública: <code>/producto/${escapeHtml(value || '—')}</code>`;
+  const existing =
+    ui.editingProductId !== null
+      ? db.products.find((item) => item.id === ui.editingProductId)
+      : undefined;
+  const showWarn = Boolean(existing && value !== existing.source.slug);
+  warn.hidden = !showWarn;
+  slugInput.setAttribute(
+    'aria-describedby',
+    showWarn ? 'pSlugPreview pSlugWarn' : 'pSlugPreview',
+  );
+}
+
+function captureProductSnapshot(): ProductDraftSnapshot {
+  return {
+    name: getById<HTMLInputElement>('pName').value,
+    slug: getById<HTMLInputElement>('pSlug').value,
+    sku: getById<HTMLInputElement>('pSku').value,
+    brand: getById<HTMLSelectElement>('pBrand').value,
+    description: getById<HTMLTextAreaElement>('pDescription').value,
+    characteristics: getById<HTMLTextAreaElement>('pCharacteristics').value,
+    published: getById<HTMLInputElement>('pPublished').checked,
+    featured: getById<HTMLInputElement>('pFeatured').checked,
+    category: ui.draftCategory,
+    subcategories: sortedSet(ui.draftSubcats),
+    industries: sortedSet(ui.draftIndustries),
+  };
+}
+
+function isProductDrawerOpen(): boolean {
+  return getById('productDrawerBackdrop').classList.contains('open');
+}
+
+function hasProductUnsavedChanges(): boolean {
+  if (!isProductDrawerOpen() || !productInitialSnapshot) return false;
+  const snap = productInitialSnapshot;
+  if (getById<HTMLInputElement>('pName').value !== snap.name) return true;
+  if (getById<HTMLInputElement>('pSlug').value !== snap.slug) return true;
+  if (getById<HTMLInputElement>('pSku').value !== snap.sku) return true;
+  if (getById<HTMLSelectElement>('pBrand').value !== snap.brand) return true;
+  if (getById<HTMLTextAreaElement>('pDescription').value !== snap.description) return true;
+  if (getById<HTMLTextAreaElement>('pCharacteristics').value !== snap.characteristics) return true;
+  if (getById<HTMLInputElement>('pPublished').checked !== snap.published) return true;
+  if (getById<HTMLInputElement>('pFeatured').checked !== snap.featured) return true;
+  if (ui.draftCategory !== snap.category) return true;
+  if (!sameList(sortedSet(ui.draftIndustries), snap.industries)) return true;
+  if (taxonomy) {
+    if (taxonomy.hasChanges()) return true;
+  } else if (!sameList(sortedSet(ui.draftSubcats), snap.subcategories)) {
+    return true;
+  }
+  if (productGallery.hasChanges()) return true;
+  return false;
+}
+
+function hasInlineTaxonomyUnsavedChanges(): boolean {
+  if (!db) return false;
+  if (ui.editingSubcatId) {
+    const sc = [...db.families, ...db.subcategories].find((item) => item.id === ui.editingSubcatId);
+    const nameEl = document.getElementById('editSubName') as HTMLInputElement | null;
+    const catEl = document.getElementById('editSubCat') as HTMLSelectElement | null;
+    const slugEl = document.getElementById('editSubSlug') as HTMLInputElement | null;
+    if (sc && nameEl && catEl) {
+      if (
+        nameEl.value.trim() !== sc.name ||
+        Number(catEl.value) !== sc.parentId ||
+        (slugEl && slugEl.value.trim() !== sc.slug)
+      ) {
+        return true;
+      }
+    }
+  }
+  if (ui.editingIndustryId) {
+    const ind = db.industries.find((item) => item.id === ui.editingIndustryId);
+    const nameEl = document.getElementById('editIndName') as HTMLInputElement | null;
+    const slugEl = document.getElementById('editIndSlug') as HTMLInputElement | null;
+    if (ind && nameEl) {
+      if (nameEl.value.trim() !== ind.name || (slugEl && slugEl.value.trim() !== ind.slug)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function openProductDrawer(
+  productId: number | null = null,
+  options: { duplicateFromId?: number } = {},
+): void {
+  const duplicateSource =
+    productId === null && options.duplicateFromId !== undefined
+      ? db.products.find((item) => item.id === options.duplicateFromId)
+      : undefined;
+  if (options.duplicateFromId !== undefined && !duplicateSource) return;
+
+  const existing =
+    productId !== null ? db.products.find((item) => item.id === productId) : undefined;
+  if (productId !== null && !existing) return;
+
   ui.editingProductId = productId;
   getById('formError').textContent = '';
-  const existing = db.products.find((item) => item.id === productId);
   getById<HTMLInputElement>('pPublished').checked = existing?.published ?? false;
   getById<HTMLInputElement>('pFeatured').checked = existing?.featured ?? false;
 
   const pName = getById<HTMLInputElement>('pName');
+  const pSlug = getById<HTMLInputElement>('pSlug');
   const pSku = getById<HTMLInputElement>('pSku');
   const pBrand = getById<HTMLSelectElement>('pBrand');
   const pDescription = getById<HTMLTextAreaElement>('pDescription');
   const pCharacteristics = getById<HTMLTextAreaElement>('pCharacteristics');
 
-  if (productId !== null) {
-    if (!existing) return;
+  if (existing) {
     const p = existing;
-    getById('drawerKicker').textContent = `Editando · ${p.sku}`;
+    getById('drawerKicker').textContent = `Editando · ${p.sku.trim() || p.name}`;
     getById('drawerHeading').textContent = 'Modificar Producto';
     getById('saveProductBtn').textContent = 'Guardar Cambios';
     pName.value = p.name;
+    pSlug.value = p.source.slug;
+    productSlugManual = true;
     pSku.value = p.sku;
     pBrand.value = p.brand;
     pDescription.value = p.description;
@@ -635,11 +1303,29 @@ function openProductDrawer(productId: number | null = null): void {
     ui.draftCategory = p.category ?? 'medicion';
     ui.draftSubcats = new Set(p.subcategories);
     ui.draftIndustries = new Set(p.industries);
+  } else if (duplicateSource) {
+    const source = duplicateSource;
+    const copyName = `${source.name} (copia)`;
+    getById('drawerKicker').textContent = `Duplicando · ${source.sku.trim() || source.name}`;
+    getById('drawerHeading').textContent = 'Duplicar Producto';
+    getById('saveProductBtn').textContent = 'Crear Producto';
+    pName.value = copyName;
+    pSlug.value = slugify(copyName);
+    productSlugManual = false;
+    pSku.value = '';
+    pBrand.value = source.brand;
+    pDescription.value = source.description;
+    pCharacteristics.value = source.characteristics || '';
+    ui.draftCategory = source.category ?? 'medicion';
+    ui.draftSubcats = new Set(source.subcategories);
+    ui.draftIndustries = new Set(source.industries);
   } else {
     getById('drawerKicker').textContent = 'Nuevo Producto';
     getById('drawerHeading').textContent = 'Cargar Nuevo Instrumento';
     getById('saveProductBtn').textContent = 'Crear Producto';
     pName.value = '';
+    pSlug.value = '';
+    productSlugManual = false;
     pSku.value = '';
     pBrand.value = '';
     pDescription.value = '';
@@ -649,28 +1335,144 @@ function openProductDrawer(productId: number | null = null): void {
     ui.draftIndustries = new Set<string>();
   }
 
-  productGallery.reset(existing?.source.images ?? []);
+  const liveLink = getById<HTMLAnchorElement>('pLiveLink');
+  const draftHint = getById('pDraftHint');
+  const liveUrl = existing ? liveProductUrl(existing) : null;
+  if (liveUrl) {
+    liveLink.href = liveUrl;
+    liveLink.hidden = false;
+    draftHint.hidden = true;
+  } else {
+    liveLink.hidden = true;
+    liveLink.href = '#';
+    draftHint.hidden = !(existing && !existing.published);
+  }
+
+  syncProductSlugUI();
+  productRichText.reset();
+  if (duplicateSource) {
+    productGallery.reset(duplicateSource.source.images ?? [], { seed: true });
+  } else {
+    productGallery.reset(existing?.source.images ?? []);
+  }
   syncCategoryRadioUI();
-  taxonomy = hasFamilies(db.categories) ? productTaxonomy(db, existing) : undefined;
+  taxonomy = hasFamilies(db.categories)
+    ? productTaxonomy(db, existing, duplicateSource)
+    : undefined;
   getById('subcatLabel').hidden = !!taxonomy;
   getById('pSubcatsGrid').className = taxonomy ? 'taxonomy-picker' : 'multi-grid';
   if (taxonomy) taxonomy.render(ui.draftCategory);
   else renderDrawerSubcategories();
   renderDrawerIndustries();
-  getById('productDrawerBackdrop').classList.add('open');
+  productInitialSnapshot = captureProductSnapshot();
+  getById('kpiGrid').hidden = true;
+  queryAll<HTMLElement>('.view-panel').forEach((panel) => {
+    panel.hidden = true;
+  });
+  const editorPage = getById('productDrawerBackdrop');
+  editorPage.hidden = false;
+  editorPage.classList.add('open');
+  getById('topbarKicker').textContent = existing
+    ? '01 / Catálogo · Editar Producto'
+    : duplicateSource
+      ? '01 / Catálogo · Duplicar Producto'
+      : '01 / Catálogo · Nuevo Producto';
+  getById('topbarTitle').textContent = existing
+    ? 'Modificar Producto'
+    : duplicateSource
+      ? 'Duplicar Producto'
+      : 'Cargar Nuevo Instrumento';
+  window.scrollTo(0, 0);
   pName.focus();
 }
 
-function closeProductDrawer(): void {
-  if (getById('productForm').inert) return;
+function closeProductDrawer(force = false): boolean {
+  if (!isProductDrawerOpen() || getById('productForm').inert) return false;
+  if (!force && hasProductUnsavedChanges()) {
+    if (!window.confirm(UNSAVED_CONFIRM_MESSAGE)) return false;
+  }
+  productInitialSnapshot = null;
+  productSlugManual = false;
+  ui.editingProductId = null;
+  taxonomy = undefined;
+  productRichText.reset();
   productGallery.reset([]);
-  getById('productDrawerBackdrop').classList.remove('open');
+  getById<HTMLAnchorElement>('pLiveLink').hidden = true;
+  getById('pDraftHint').hidden = true;
+  const editorPage = getById('productDrawerBackdrop');
+  editorPage.classList.remove('open');
+  editorPage.hidden = true;
+  getById('kpiGrid').hidden = false;
+  queryAll<HTMLElement>('.view-panel').forEach((panel) => {
+    panel.hidden = panel.id !== `view-${ui.view}`;
+  });
+  const meta = VIEW_META[ui.view];
+  getById('topbarKicker').textContent = meta.kicker;
+  getById('topbarTitle').textContent = meta.title;
+  return true;
 }
 
-const showCataloguePdf = setupCataloguePdf();
+const productRichText = setupProductRichText();
+
+const brandsModule = setupBrandsModule({
+  getCatalog: () => db,
+  reloadCatalog,
+  showToast,
+  getErrorMessage,
+});
+
+const showCataloguePdf = setupCataloguePdf({
+  getCatalog: () => db,
+  onEditProduct: (id) => {
+    if (!db?.products.some((item) => item.id === id)) {
+      showToast('Producto no encontrado', `El producto #${id} no figura en el catálogo actual.`);
+      return;
+    }
+    if (isProductDrawerOpen() && !closeProductDrawer()) return;
+    if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    switchView('products');
+    openProductDrawer(id);
+  },
+  onEditBrand: (id) => {
+    if (!db?.brands.some((item) => item.id === id)) {
+      showToast('Marca no encontrada', `La marca #${id} no figura en el catálogo actual.`);
+      return;
+    }
+    if (isProductDrawerOpen() && !closeProductDrawer()) return;
+    if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    switchView('brands');
+    brandsModule.openEditBrand(id);
+  },
+  onFilterMissingImages: () => {
+    if (isProductDrawerOpen() && !closeProductDrawer()) return;
+    if (brandsModule.isModalOpen() && !brandsModule.closeModal()) return;
+    cancelSearchDebounce();
+    ui.page = 1;
+    ui.filters = {
+      q: '',
+      status: 'published',
+      cat: '',
+      brand: '',
+      ind: '',
+      featured: false,
+      missingImage: true,
+    };
+    getById<HTMLInputElement>('fSearch').value = '';
+    getById<HTMLSelectElement>('fStatus').value = 'published';
+    getById<HTMLSelectElement>('fCategory').value = '';
+    getById<HTMLSelectElement>('fBrand').value = '';
+    getById<HTMLSelectElement>('fIndustry').value = '';
+    getById<HTMLInputElement>('fFeatured').checked = false;
+    getById<HTMLInputElement>('fMissingImage').checked = true;
+    switchView('products');
+    renderProducts();
+  },
+});
 
 function switchView(view: AdminView): void {
+  if (isProductDrawerOpen() && !closeProductDrawer()) return;
   ui.view = view;
+  getById('kpiGrid').hidden = false;
   queryAll<HTMLButtonElement>('.nav-item').forEach((btn) =>
     btn.classList.toggle('active', btn.dataset.view === view),
   );
@@ -693,6 +1495,7 @@ function renderAll(): void {
   renderProducts();
   renderSubcategories();
   renderIndustries();
+  brandsModule.render();
 }
 
 function wireEvents(): void {
@@ -704,24 +1507,31 @@ function wireEvents(): void {
   );
 
   getById('heroNewProductBtn').addEventListener('click', () => openProductDrawer(null));
-  getById('closeDrawerBtn').addEventListener('click', closeProductDrawer);
-  getById('cancelDrawerBtn').addEventListener('click', closeProductDrawer);
+  getById('closeDrawerBtn').addEventListener('click', () => closeProductDrawer());
+  getById('cancelDrawerBtn').addEventListener('click', () => closeProductDrawer());
 
-  const drawerBackdrop = getById('productDrawerBackdrop');
-  drawerBackdrop.addEventListener('click', (event) => {
-    if (event.target === drawerBackdrop) closeProductDrawer();
-  });
   const adminRail = getById('adminRail');
   const openRailBtn = getById<HTMLButtonElement>('openRailBtn');
   const closeAdminRail = (): void => {
     adminRail.classList.remove('open');
     openRailBtn.setAttribute('aria-expanded', 'false');
   };
+  const passwordModal = setupPasswordModal({
+    onBeforeOpen: closeAdminRail,
+    onSuccess: showToast,
+  });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      closeProductDrawer();
-      closeAdminRail();
+    if (event.defaultPrevented) return;
+    if (event.key === 'Escape' && !passwordModal.isOpen() && !brandsModule.isModalOpen()) {
+      if (isProductDrawerOpen()) {
+        closeProductDrawer();
+      } else if (!getById('orderPickerBar').hidden) {
+        setOrderPickerOpen(false);
+        getById('openOrderPickerBtn').focus();
+      } else {
+        closeAdminRail();
+      }
     }
   });
 
@@ -742,10 +1552,27 @@ function wireEvents(): void {
     },
   );
 
+  // Product slug auto-sync & preview
+  const pNameInput = getById<HTMLInputElement>('pName');
+  const pSlugInput = getById<HTMLInputElement>('pSlug');
+  pNameInput.addEventListener('input', () => {
+    if (ui.editingProductId === null && !productSlugManual) {
+      pSlugInput.value = slugify(pNameInput.value);
+      syncProductSlugUI();
+    }
+  });
+  pSlugInput.addEventListener('input', () => {
+    if (ui.editingProductId === null) {
+      productSlugManual = pSlugInput.value.trim().length > 0;
+    }
+    syncProductSlugUI();
+  });
+
   // Save product
   getById<HTMLFormElement>('productForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const name = getById<HTMLInputElement>('pName').value.trim();
+    const name = pNameInput.value.trim();
+    const slug = pSlugInput.value.trim();
     const sku = getById<HTMLInputElement>('pSku').value.trim();
     const brand = getById<HTMLSelectElement>('pBrand').value;
     const description = getById<HTMLTextAreaElement>('pDescription').value;
@@ -756,6 +1583,18 @@ function wireEvents(): void {
 
     if (!name) {
       getById('formError').textContent = 'Completá el nombre del producto.';
+      pNameInput.focus();
+      return;
+    }
+    if (!slug) {
+      getById('formError').textContent =
+        'Completá el slug del producto (solo letras minúsculas, números y guiones).';
+      pSlugInput.focus();
+      return;
+    }
+    if (!isValidSlug(slug)) {
+      getById('formError').textContent = SLUG_FORMAT_ERROR;
+      pSlugInput.focus();
       return;
     }
     const existing = db.products.find((item) => item.id === ui.editingProductId);
@@ -771,6 +1610,7 @@ function wireEvents(): void {
 
     const payload = {
       name,
+      slug,
       sku,
       brand,
       description,
@@ -795,40 +1635,59 @@ function wireEvents(): void {
       });
       const input = { ...payload, images };
       save.textContent = 'Guardando…';
+      const display = formatProductLabel(sku, name);
       if (existing) {
         await catalogApi.updateProduct(existing, input);
-        showToast('Producto actualizado', `${sku} — ${name} se guardó correctamente.`);
+        showToast('Producto actualizado', `${display} se guardó correctamente.`);
       } else {
         await catalogApi.createProduct(input);
-        showToast('Producto creado', `${sku} — ${name} se agregó al catálogo.`);
+        showToast('Producto creado', `${display} se agregó al catálogo.`);
       }
     } catch (error) {
-      getById('formError').textContent = getErrorMessage(error, 'No se pudo guardar el producto.');
+      getById('formError').textContent = getErrorMessage(
+        error,
+        'No se pudo guardar el producto.',
+        'Ya existe un producto con ese slug o SKU. Podés editar el campo Slug / URL sin cambiar el nombre del producto.',
+      );
       return;
     } finally {
       save.disabled = form.inert = false;
       save.textContent = caption;
     }
-    closeProductDrawer();
+    closeProductDrawer(true);
     await reloadCatalog().catch(() => {
       /* reloadCatalog displays a retry message. */
     });
   });
 
   // Add subcategory
+  getById<HTMLInputElement>('newSubcatName').addEventListener('input', syncNewSubcatSlugPreview);
+  getById<HTMLSelectElement>('newSubcatCat').addEventListener('change', syncNewSubcatSlugPreview);
+  getById<HTMLInputElement>('newSubcatSlug').addEventListener('input', syncNewSubcatSlugPreview);
+
   getById<HTMLFormElement>('addSubcatForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const nameInput = getById<HTMLInputElement>('newSubcatName');
     const catSelect = getById<HTMLSelectElement>('newSubcatCat');
+    const slugInput = getById<HTMLInputElement>('newSubcatSlug');
     const name = nameInput.value.trim();
     const parent = Number(catSelect.value);
+    const customSlug = slugInput.value.trim();
     if (!name) return;
 
+    if (customSlug && !isValidSlug(customSlug)) {
+      showToast('Slug inválido', SLUG_FORMAT_ERROR);
+      slugInput.focus();
+      return;
+    }
+
     try {
-      const prefix = !hasFamilies(db.categories) ? '' :
-        db.families.some(f => Number(f.id) === parent) ? 'tipo-' + parent + '-' : 'familia-';
-      await catalogApi.createSubcategory(name, parent, prefix);
+      const parentFamily = db.families.find((f) => Number(f.id) === parent);
+      const prefix = subcategorySlugPrefix(hasFamilies(db.categories), parentFamily?.slug);
+      await catalogApi.createSubcategory(name, parent, prefix, customSlug || undefined);
       nameInput.value = '';
+      slugInput.value = '';
+      syncNewSubcatSlugPreview();
       await reloadCatalog();
       showToast(
         'Subcategoría agregada',
@@ -837,65 +1696,143 @@ function wireEvents(): void {
     } catch (error) {
       showToast(
         'Subcategoría no agregada',
-        getErrorMessage(error, 'Error al crear la subcategoría.'),
+        getErrorMessage(
+          error,
+          'Error al crear la subcategoría.',
+          'Ya existe una subcategoría con ese slug. Podés ingresar un slug alternativo en el campo opcional.',
+        ),
       );
     }
   });
 
   // Add industry
+  getById<HTMLInputElement>('newIndustryName').addEventListener('input', syncNewIndustrySlugPreview);
+  getById<HTMLInputElement>('newIndustrySlug').addEventListener('input', syncNewIndustrySlugPreview);
+
   getById<HTMLFormElement>('addIndustryForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const nameInput = getById<HTMLInputElement>('newIndustryName');
+    const slugInput = getById<HTMLInputElement>('newIndustrySlug');
     const name = nameInput.value.trim();
+    const customSlug = slugInput.value.trim();
     if (!name) return;
 
+    if (customSlug && !isValidSlug(customSlug)) {
+      showToast('Slug inválido', SLUG_FORMAT_ERROR);
+      slugInput.focus();
+      return;
+    }
+
     try {
-      await catalogApi.createIndustry({ name });
+      await catalogApi.createIndustry({ name, slug: customSlug || undefined });
       nameInput.value = '';
+      slugInput.value = '';
+      syncNewIndustrySlugPreview();
       await reloadCatalog();
       showToast('Industria agregada', `"${name}" ahora puede asignarse a los productos.`);
     } catch (error) {
-      showToast('Industria no agregada', getErrorMessage(error, 'Error al crear la industria.'));
+      showToast(
+        'Industria no agregada',
+        getErrorMessage(
+          error,
+          'Error al crear la industria.',
+          'Ya existe una industria con ese slug. Podés ingresar un slug alternativo en el campo opcional.',
+        ),
+      );
     }
   });
 
   // Filter bindings
   const fSearch = getById<HTMLInputElement>('fSearch');
   const fStatus = getById<HTMLSelectElement>('fStatus');
-  fStatus.addEventListener('change', () => {
-    ui.filters.status = fStatus.value;
-    renderProducts();
-  });
   const fCategory = getById<HTMLSelectElement>('fCategory');
   const fBrand = getById<HTMLSelectElement>('fBrand');
   const fIndustry = getById<HTMLSelectElement>('fIndustry');
+  const fFeatured = getById<HTMLInputElement>('fFeatured');
+  const fMissingImage = getById<HTMLInputElement>('fMissingImage');
+
+  const applyImmediateFilter = (update: () => void): void => {
+    cancelSearchDebounce();
+    ui.filters.q = fSearch.value;
+    update();
+    ui.page = 1;
+    renderProducts();
+  };
 
   fSearch.addEventListener('input', () => {
-    ui.filters.q = fSearch.value;
-    renderProducts();
+    cancelSearchDebounce();
+    searchDebounceTimer = window.setTimeout(() => {
+      searchDebounceTimer = undefined;
+      ui.filters.q = fSearch.value;
+      ui.page = 1;
+      renderProducts();
+    }, SEARCH_DEBOUNCE_MS);
   });
-  fCategory.addEventListener('change', () => {
+  fSearch.addEventListener('search', () => {
+    if (fSearch.value === '' || searchDebounceTimer !== undefined) {
+      cancelSearchDebounce();
+      ui.filters.q = fSearch.value;
+      ui.page = 1;
+      renderProducts();
+    }
+  });
+  fStatus.addEventListener('change', () => applyImmediateFilter(() => {
+    ui.filters.status = fStatus.value;
+  }));
+  fCategory.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.cat = fCategory.value;
-    renderProducts();
-  });
-  fBrand.addEventListener('change', () => {
+  }));
+  fBrand.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.brand = fBrand.value;
-    renderProducts();
-  });
-  fIndustry.addEventListener('change', () => {
+  }));
+  fIndustry.addEventListener('change', () => applyImmediateFilter(() => {
     ui.filters.ind = fIndustry.value;
-    renderProducts();
-  });
+  }));
+  fFeatured.addEventListener('change', () => applyImmediateFilter(() => {
+    ui.filters.featured = fFeatured.checked;
+  }));
+  fMissingImage.addEventListener('change', () => applyImmediateFilter(() => {
+    ui.filters.missingImage = fMissingImage.checked;
+  }));
   getById('fClear').addEventListener('click', () => {
-    ui.filters = { q: '', status: '', cat: '', brand: '', ind: '' };
+    cancelSearchDebounce();
+    ui.page = 1;
+    ui.filters = { q: '', status: '', cat: '', brand: '', ind: '', featured: false, missingImage: false };
     fSearch.value = '';
     fStatus.value = '';
     fCategory.value = '';
     fBrand.value = '';
     fIndustry.value = '';
+    fFeatured.checked = false;
+    fMissingImage.checked = false;
+    setOrderPickerOpen(false);
     renderProducts();
+  });
+
+  getById('openOrderPickerBtn').addEventListener('click', () => {
+    const bar = getById('orderPickerBar');
+    setOrderPickerOpen(bar.hidden);
+  });
+  getById('closeOrderPickerBtn').addEventListener('click', () => {
+    setOrderPickerOpen(false);
+    getById('openOrderPickerBtn').focus();
+  });
+  getById<HTMLSelectElement>('orderSubcatSelect').addEventListener('change', (event) => {
+    const value = (event.currentTarget as HTMLSelectElement).value;
+    if (value) enterProductReorderMode(value);
   });
 }
 
+function hasUnsavedChanges(): boolean {
+  return (
+    hasProductUnsavedChanges() ||
+    brandsModule.hasUnsavedChanges() ||
+    hasInlineTaxonomyUnsavedChanges()
+  );
+}
+
 wireEvents();
-startSession(reloadCatalog);
+startSession(reloadCatalog, {
+  hasUnsavedChanges,
+  notify: showToast,
+});

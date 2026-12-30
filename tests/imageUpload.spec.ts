@@ -50,7 +50,9 @@ test('product images preview locally and upload once even when saving must be re
   await expect(page.locator('#imageStatus')).toContainText('JPG');
   await picker.setInputFiles(file);
   await expect(page.locator('#imageGallery img').last()).toHaveAttribute('src', /^blob:/);
+  page.once('dialog', (dialog) => dialog.accept());
   await page.click('#cancelDrawerBtn');
+  await expect(page.locator('#productDrawerBackdrop')).not.toHaveClass(/open/);
   expect(uploads).toBe(0);
   await edit.click();
   await expect(page.locator('#imageGallery img').first()).toHaveAttribute(
@@ -110,9 +112,9 @@ test('gallery saves order, an independent primary, and an empty selection on mob
   await edit.click();
   await page.setInputFiles('#pImageFile', [file, 'public/assets/products/galileo-lupa-led.jpg']);
   await expect(page.locator('.gallery-item')).toHaveCount(3);
-  await page.click('[data-index="2"] input');
+  await page.click('[data-index="2"] input[type="radio"]');
   await page.click('[data-index="0"] [data-move="1"]');
-  await expect(page.locator('[data-index="2"] input')).toBeChecked();
+  await expect(page.locator('[data-index="2"] input[type="radio"]')).toBeChecked();
   await page.click('#saveProductBtn');
   await expect(page.locator('#mobileProductsList img').first()).toHaveAttribute('src', added[1]);
   expect(product.images.map((img) => img.url)).toEqual([added[0], existing, added[1]]);
@@ -120,9 +122,9 @@ test('gallery saves order, an independent primary, and an empty selection on mob
   expect(product.images.map((img) => img.is_primary)).toEqual([false, false, true]);
   await page.reload();
   await edit.click();
-  await expect(page.locator('[data-index="2"] input')).toBeChecked();
+  await expect(page.locator('[data-index="2"] input[type="radio"]')).toBeChecked();
   await page.click('[data-index="2"] [data-remove]');
-  await expect(page.locator('[data-index="0"] input')).toBeChecked();
+  await expect(page.locator('[data-index="0"] input[type="radio"]')).toBeChecked();
   await page.click('[data-index="0"] [data-remove]');
   await page.click('[data-index="0"] [data-remove]');
   await page.click('#saveProductBtn');
@@ -153,7 +155,7 @@ test('drag sorting and a partial upload retry keep the selected cover', async ({
   await page.locator('#productsTableBody [data-edit-prod]').first().click();
   await page.setInputFiles('#pImageFile', [file, 'public/assets/products/galileo-lupa-led.jpg']);
   await page.locator('[data-index="0"]').dragTo(page.locator('[data-index="2"]'));
-  await expect(page.locator('[data-index="2"] input')).toBeChecked();
+  await expect(page.locator('[data-index="2"] input[type="radio"]')).toBeChecked();
   await page.click('#saveProductBtn');
   await expect(page.locator('#formError')).toContainText('No se pudo subir');
   expect(saved).toBeUndefined();

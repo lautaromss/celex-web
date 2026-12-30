@@ -73,8 +73,60 @@ function serializeCleanNode(node: Node, convertNewlines: boolean): string {
   return childHtml;
 }
 
-export function sanitizeProductHtml(raw: string | null | undefined): string {
-  const input = (raw ?? '').trim();
+export function normalizeProductText(raw: unknown, seen = new Set<unknown>()): string {
+  if (raw === null || raw === undefined) {
+    return '';
+  }
+  if (typeof raw === 'string') {
+    return raw;
+  }
+  if (typeof raw === 'number' || typeof raw === 'boolean' || typeof raw === 'bigint') {
+    return String(raw);
+  }
+  if (typeof raw !== 'object' || seen.has(raw)) {
+    return '';
+  }
+  seen.add(raw);
+
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => normalizeProductText(item, seen).trim())
+      .filter((item) => item.length > 0)
+      .join('\n');
+  }
+
+  const lines: string[] = [];
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = key.trim();
+    if (!cleanKey || value === null || value === undefined) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      const items = value
+        .map((item) => normalizeProductText(item, seen).trim())
+        .filter((item) => item.length > 0);
+      if (items.length > 0) {
+        lines.push(`${cleanKey}: ${items.join(', ')}`);
+      }
+      continue;
+    }
+    if (typeof value === 'object') {
+      const nested = normalizeProductText(value, seen).trim();
+      if (nested) {
+        lines.push(`${cleanKey}: ${nested.replace(/\n+/g, ' · ')}`);
+      }
+      continue;
+    }
+    const text = normalizeProductText(value, seen).trim();
+    if (text) {
+      lines.push(`${cleanKey}: ${text}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export function sanitizeProductHtml(raw: unknown): string {
+  const input = normalizeProductText(raw).trim();
   if (!input) {
     return '';
   }
@@ -91,8 +143,8 @@ export function sanitizeProductHtml(raw: string | null | undefined): string {
   return cleaned;
 }
 
-export function extractPlainText(raw: string | null | undefined): string {
-  const input = (raw ?? '').trim();
+export function extractPlainText(raw: unknown): string {
+  const input = normalizeProductText(raw).trim();
   if (!input) {
     return '';
   }

@@ -79,7 +79,7 @@ function redirect(url: URL) {
   } else if (path === '/catalogo.html' || path === '/catalogo' || path.startsWith('/catalogo/')) {
     target.pathname = path === '/catalogo.html' ? '/catalogo' : path;
     if (target.searchParams.get('page') === '1') target.searchParams.delete('page');
-  } else if (path.startsWith('/producto/')) {
+  } else if (path.startsWith('/producto/') || path === '/admin') {
     target.pathname = path;
   }
   if (target.href !== url.href) return Response.redirect(target.href, 301);

@@ -8,6 +8,14 @@ export interface ApiProductImage {
   alt_text: string | null;
 }
 
+export type ApiProductCharacteristics =
+  | string
+  | number
+  | boolean
+  | Record<string, unknown>
+  | unknown[]
+  | null;
+
 export interface ApiProduct {
   id: number;
   sort_position: number;
@@ -17,7 +25,7 @@ export interface ApiProduct {
   name: string;
   slug: string;
   description: string | null;
-  characteristics: string | null;
+  characteristics: ApiProductCharacteristics;
   published: boolean;
   featured: boolean;
   brand_id: number | null;

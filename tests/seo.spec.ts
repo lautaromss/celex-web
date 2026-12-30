@@ -32,6 +32,7 @@ test('production redirects are permanent and preserve campaigns in one hop', asy
     ['/categoria-producto/instrumentos-de-medicion/instrumentos-digitales/dataloggers/', '/catalogo/registradores-de-datos'],
     ['/marca/tfa-germany/', '/catalogo?brand=tfa-germany'],
     ['/index.html', '/'],
+    ['/admin/', '/admin'],
   ]) {
     const response = await get(from!, 'http://celex.com.ar');
     expect(response.status).toBe(301);
@@ -48,7 +49,7 @@ test('sitemap excludes drafts, filters and empty categories, with indexing restr
   expect(xml).toContain('<lastmod>2026-12-20T12:30:00.000Z</lastmod>');
   expect(xml).not.toMatch(/draft|lupas|<loc>[^<]*\?/);
   expect(await (await get('/robots.txt')).text()).toContain('Sitemap: ' + site + '/sitemap.xml');
-  for (const path of ['/admin', '/admin.html']) expect((await get(path)).headers.get('X-Robots-Tag')).toBe('noindex');
+  for (const path of ['/admin', '/admin/', '/admin.html']) expect((await get(path)).headers.get('X-Robots-Tag')).toBe('noindex');
   for (const host of ['https://staging.celex.com.ar', 'https://celex-web.example.workers.dev']) {
     expect((await get('/', host)).headers.get('X-Robots-Tag')).toBe('noindex');
   }

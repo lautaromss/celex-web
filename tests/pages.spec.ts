@@ -423,6 +423,30 @@ test.describe('Catalog page integration', () => {
 });
 
 test.describe('Admin page integration', () => {
+  test('admin product search ignores accents and keeps ñ distinct', async ({ page }) => {
+    const { products } = createMockCatalogPayload();
+    const names = ['Máxima anual', 'Maxima diaria', 'Señal digital'];
+    await mockCatalogApi(page, {
+      products: names.map((name, i) => ({ ...products[i]!, name })),
+    });
+    await mockAdminSession(page);
+    await page.goto('/admin.html');
+    const search = page.locator('#fSearch');
+    const rows = page.locator('#productsTableBody [data-edit-prod]');
+    await expect(rows).toHaveCount(3);
+    for (const query of ['maxima', 'MÁXIMA', 'ma\u0301xima']) {
+      await search.fill(query);
+      await expect(rows).toHaveCount(2);
+      await expect(page.locator('#productsTableBody')).toContainText('Máxima anual');
+      await search.clear();
+      await expect(rows).toHaveCount(3);
+    }
+    await search.fill('senal');
+    await expect(rows).toHaveCount(0);
+    await search.fill('SEÑAL');
+    await expect(rows).toHaveCount(1);
+  });
+
   test('login, draft creation, reload and logout use the API', async ({ page }) => {
     const { products } = createMockCatalogPayload();
     const initialTotal = products.length;
@@ -491,8 +515,69 @@ test.describe('Admin page integration', () => {
     await page.locator('#productsTableBody [data-edit-prod]').first().click();
     await page.fill('#pName', 'Nuevo nombre');
     await page.click('#saveProductBtn');
+    await expect(page.locator('#sessionExpiredBanner')).toBeVisible();
+    await expect(page.locator('#pName')).toHaveValue('Nuevo nombre');
+    await page.click('#sessionReloadBtn');
     await expect(page.locator('#loginForm')).toBeVisible();
     await expect(page.locator('#workspace')).toBeHidden();
+  });
+
+  test('uses root-relative asset and navigation paths that resolve cleanly even from /admin/', async ({ page, request }) => {
+    const htmlResponse = await request.get('/admin.html');
+    expect(htmlResponse.status()).toBe(200);
+    const html = await htmlResponse.text();
+    expect(html).not.toMatch(/\b(?:href|src)="\.\//);
+
+    const faviconResponse = await request.get('/favicon.svg');
+    expect(faviconResponse.status()).toBe(200);
+
+    await mockCatalogApi(page);
+    await mockAdminSession(page, false);
+
+    // Unauthenticated login screen loaded under trailing-slash /admin/
+    await page.goto('/admin/', { waitUntil: 'networkidle' });
+    await expect(page.locator('[href^="./"], [src^="./"]')).toHaveCount(0);
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+
+    const loginLogo = page.locator('#loginPage .login-card img');
+    await expect(loginLogo).toHaveAttribute('src', '/assets/celex-logo.jpeg');
+    await expect(loginLogo).toBeVisible();
+    await expect.poll(() =>
+      loginLogo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+    ).toBe(true);
+
+    const backToCatalogLink = page.locator('#loginPage a', { hasText: 'Volver al catálogo' });
+    await expect(backToCatalogLink).toHaveAttribute('href', '/catalogo');
+    await backToCatalogLink.click();
+    await expect(page).toHaveURL(/\/catalogo$/);
+    await expect(page.locator('#productsGrid .product-card:not(.skeleton-card)').first()).toBeVisible();
+
+    // Authenticated workspace loaded under trailing-slash /admin/
+    await mockAdminSession(page, true);
+    await page.goto('/admin/', { waitUntil: 'networkidle' });
+    await expect(page.locator('#workspace')).toBeVisible();
+
+    const railLogo = page.locator('#adminRail .rail-brand img');
+    await expect(railLogo).toHaveAttribute('src', '/assets/celex-logo.jpeg');
+    await expect(railLogo).toBeVisible();
+    await expect.poll(() =>
+      railLogo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+    ).toBe(true);
+
+    const railCatalogLink = page.locator('#adminRail .rail-footer a', { hasText: 'Ver catálogo público' });
+    const railHomeLink = page.locator('#adminRail .rail-footer a', { hasText: 'Ver página principal' });
+    await expect(railCatalogLink).toHaveAttribute('href', '/catalogo');
+    await expect(railHomeLink).toHaveAttribute('href', '/');
+
+    await railCatalogLink.click();
+    await expect(page).toHaveURL(/\/catalogo$/);
+    await expect(page.locator('#productsGrid .product-card:not(.skeleton-card)').first()).toBeVisible();
+
+    await page.goto('/admin/', { waitUntil: 'networkidle' });
+    await expect(page.locator('#workspace')).toBeVisible();
+    await railHomeLink.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('#featuredProductsGrid .product-card').first()).toBeVisible();
   });
 });
 
