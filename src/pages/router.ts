@@ -80,7 +80,7 @@ function updateShell(page: Page) {
 }
 
 export function startRouter(initial: Page, show: Show, product?: Show) {
-  initHeader();
+  initHeader(url => void navigate(url, true));
   let current = initial;
   let version = 0;
   selectEntry();
@@ -119,7 +119,13 @@ export function startRouter(initial: Page, show: Show, product?: Show) {
       if (push) window.scrollTo({ top: 0, behavior: 'instant' });
       await render();
       if (ticket !== version) return;
-      restorePosition();
+      if (push && page === 'catalog' && url.searchParams.has('q') && !url.hash) {
+        const results = getById('resultsCount');
+        results.focus({ preventScroll: true });
+        results.scrollIntoView({ behavior: 'instant' });
+      } else {
+        restorePosition();
+      }
     } catch (error) {
       console.error('Could not load page', error);
       if (ticket !== version) return;
