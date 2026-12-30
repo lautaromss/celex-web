@@ -113,10 +113,17 @@ export function categoryLabel(order: ReturnType<typeof catalogOrder>, ids: numbe
   return node && !EXCLUDED_CATEGORY_SLUGS.has(node.slug) ? node.name : null;
 }
 
+function firstFeatured<T extends { featured: boolean; sort_position: number; id: number }>(products: T[]) {
+  // Match the products endpoint even when the cached catalog is grouped by category.
+  return products.filter(item => item.featured)
+    .sort((a, b) => a.sort_position - b.sort_position || b.id - a.id)
+    .slice(0, 8);
+}
+
 export async function fetchFeaturedProducts() {
   const catalog = currentCatalog();
   if (catalog) {
-    return catalog.products.filter(item => item.featured).map(item => ({
+    return firstFeatured(catalog.products).map(item => ({
       id: item.id, slug: item.slug, sku: item.sku ?? '', name: item.name,
       category: item.primaryCategoryLabel, imageUrl: item.images[0]?.url ?? null,
       imageAlt: item.images[0]?.alt ?? item.name, description: item.descriptionText,
@@ -128,7 +135,7 @@ export async function fetchFeaturedProducts() {
     featuredResource(preload), categoriesResource().catch(() => []),
   ]);
   const order = catalogOrder(categories);
-  return products.filter(item => item.featured && item.published).sort(order.compare).map(item => {
+  return firstFeatured(products.filter(item => item.published)).map(item => {
     const image = catalogImages(item)[0];
     return {
       id: item.id,

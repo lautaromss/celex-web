@@ -74,6 +74,7 @@ export interface CatalogImage {
 }
 
 export interface CatalogProduct {
+  sort_position: number;
   id: number;
   legacyId: number | null;
   name: string;

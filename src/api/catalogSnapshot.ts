@@ -107,6 +107,7 @@ export function buildSnapshot({ rawProducts, rawCategories, rawBrands, rawIndust
 
       return {
         id: item.id,
+        sort_position: item.sort_position,
         legacyId: item.legacy_id,
         name: item.name,
         slug: item.slug,

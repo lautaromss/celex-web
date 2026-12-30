@@ -1,6 +1,26 @@
 import { expect, test } from '@playwright/test';
 import { createMockCatalogPayload, mockCatalogApi } from './fixtures/catalogMock';
 
+for (const start of ['/', '/catalogo']) {
+  test(`home shows the first eight featured products in database order from ${start}`, async ({ page }) => {
+    const sample = createMockCatalogPayload().products[0]!;
+    const products = Array.from({ length: 10 }, (_, index) => ({
+      ...sample, id: index + 1, name: `Product ${index + 1}`, slug: `product-${index + 1}`,
+      sort_position: index === 9 ? 1 : index + 1,
+      category_ids: index === 9 ? [] : sample.category_ids,
+    }));
+    await mockCatalogApi(page, { products });
+    await page.goto(start);
+    if (start === '/catalogo') {
+      await expect(page.locator('#productsGrid .quote-trigger')).toHaveCount(10);
+      await page.locator('header .brand-link').click();
+    }
+    await expect(page.locator('#featuredProductsGrid .product-name-link')).toHaveText(
+      [10, 1, 2, 3, 4, 5, 6, 7].map(id => `Product ${id}`),
+    );
+  });
+}
+
 test('home stays lightweight and the public shell and metadata survive all route changes', async ({ page }) => {
   const requests: URL[] = [];
   const documents: string[] = [];
