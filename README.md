@@ -4,12 +4,14 @@ Hybrid SPA built with TypeScript and Vite for **Celex Group S.R.L.** (`index.htm
 
 ## Scripts
 
+Use the pnpm version pinned in `package.json`. Commit dependency changes with `pnpm-lock.yaml`.
+
 ```bash
-npm install        # Install dev dependencies (Vite + TypeScript)
-npm run dev        # Start local dev server with HMR
-npm run typecheck  # Run strict TypeScript type-checking (tsc --noEmit)
-npm run build      # Typecheck + production bundle into dist/
-npm run preview    # Preview the production dist/ build locally
+pnpm install        # Install dev dependencies (Vite + TypeScript)
+pnpm run dev        # Start local dev server with HMR
+pnpm run typecheck  # Run strict TypeScript type-checking (tsc --noEmit)
+pnpm run build      # Typecheck + production bundle into dist/
+pnpm run preview    # Preview the production dist/ build locally
 ```
 
 ## Project Structure
@@ -63,7 +65,7 @@ The Worker renders product links, pagination, breadcrumbs and metadata for direc
 ## Administration and remote D1
 
 1. In the sibling `celex-api` project run `pnpm dev` with Wrangler authenticated. This starts the Worker on port 8787 using the staging database. For disposable CRUD tests use `pnpm dev:local` with a seeded local catalog and local administrator.
-2. Run `npm run dev` here and open [the admin panel](http://localhost:5173/admin.html). Keep `VITE_API_BASE_URL` empty for this setup. Vite proxies `/api` to `http://127.0.0.1:8787` by default. The API trusts the exact frontend origin `http://localhost:5173`.
+2. Run `pnpm run dev` here and open [the admin panel](http://localhost:5173/admin.html). Keep `VITE_API_BASE_URL` empty for this setup. Vite proxies `/api` to `http://127.0.0.1:8787` by default. The API trusts the exact frontend origin `http://localhost:5173`.
 3. Sign in with a provisioned username and password. Better Auth manages the HttpOnly cookie. Reloads check the session before fetching the catalog. Use **Cerrar sesión** in the sidebar to revoke it.
 
 Changes to products, subcategories and industries persist in the selected database. New products start as drafts. Check **Publicado** to publish and **Destacado** for homepage placement. In **Imágenes del producto**, select or drop multiple files (JPEG, PNG or WebP, 5 MiB and 40 megapixels per file), or use **Agregar por URL**. Each product can have up to 30 images. Drag rows or use the arrows to reorder them. **Elegir principal** sets the catalog thumbnail independently of the order. Removing the primary promotes the first remaining image. **Restablecer** restores the gallery as it was when the drawer opened.
@@ -89,16 +91,16 @@ The home page and catalogue link directly to `GET /api/catalogue/download` using
 
 Open **Catálogo PDF** in the signed-in admin panel to check publication status, the next scheduled update, file details and missing images. Times are displayed in the browser's time zone. Daily counters use UTC. **Actualizar estado** reads `GET /api/admin/catalogue/status`. **Generar ahora** sends one authenticated `POST /api/admin/catalogue/generate` and waits for the result. A manual publication consumes browser allowance and leaves the hourly schedule unchanged. After a connection error, check the status before trying again.
 
-The backend's named `remote` development environment omits the private PDF binding, so it may return 503 even when product editing works. Use `npm run test:ui -- tests/cataloguePdf.spec.ts` to exercise the controls with mocked API responses and no live publication.
+The backend's named `remote` development environment omits the private PDF binding, so it may return 503 even when product editing works. Use `pnpm run test:ui tests/cataloguePdf.spec.ts` to exercise the controls with mocked API responses and no live publication.
 
 ## Cloudflare deployments
 
 | Branch | Web Worker | API binding | Command |
 | --- | --- | --- | --- |
-| `staging` | `celex-web-staging` | `celex-api-staging` | `npm run deploy:staging` |
-| `main` | `celex-web` | `celex-api` | `npm run deploy:production` |
+| `staging` | `celex-web-staging` | `celex-api-staging` | `pnpm run deploy:staging` |
+| `main` | `celex-web` | `celex-api` | `pnpm run deploy:production` |
 
-Install with `npm ci` and deploy the matching API first. Vite reads `.env.staging` or `.env.workers` respectively. Keep the API base blank for same-origin requests. Image URLs must match the Worker variable in the same environment.
+Install with `pnpm install --frozen-lockfile` and deploy the matching API first. Vite reads `.env.staging` or `.env.workers` respectively. Keep the API base blank for same-origin requests. Image URLs must match the Worker variable in the same environment.
 
 Only [staging](https://staging.celex.com.ar) is routed. Its API route serves images from the staging bucket under `/api/images/`. Check [API health](https://staging.celex.com.ar/api/health), the PDF and a direct product visit after a change. Local Vite development defaults to the staging image host.
 

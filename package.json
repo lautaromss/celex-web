@@ -2,6 +2,7 @@
   "name": "celex-web",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@12.16.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test:ui": "playwright test",
     "test:audit": "playwright test tests/audit.spec.ts",
-    "deploy:staging": "npm run build -- --mode staging && wrangler deploy --env staging",
-    "deploy:production": "npm run build -- --mode workers && wrangler deploy"
+    "deploy:staging": "pnpm run build --mode staging && wrangler deploy --env staging",
+    "deploy:production": "pnpm run build --mode workers && wrangler deploy"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
