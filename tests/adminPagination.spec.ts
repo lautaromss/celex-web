@@ -278,8 +278,10 @@ test.describe('Admin products search debounce & client-side pagination', () => {
     await expect(nav).toBeHidden();
     await expect(rows.locator('[data-step]')).toHaveCount(60); // up + down per row
 
-    // Reordering the 30th item upward sends all 30 IDs in order payload
+    // Reordering the 30th item upward stages locally; clicking Guardar orden sends all 30 IDs
     await page.locator('#productsTableBody tr[data-order-id="30"] [data-step="-1"]').click();
+    expect(orderWrites).toHaveLength(0);
+    await page.click('#saveProductOrderBtn');
     await expect.poll(() => orderWrites.length).toBe(1);
     expect(orderWrites[0]!.kind).toBe('products');
     expect(orderWrites[0]!.parent).toBe(11);

@@ -180,7 +180,7 @@
             </div>
           </div>
 
-          <div class="order-banner" id="orderBanner" data-order-state="idle">
+          <div class="order-banner order-banner--sticky-active" id="orderBanner" data-order-state="idle" data-order-dirty="false">
             <p class="order-note" id="orderHint" role="status"></p>
             <div class="order-banner-actions" id="orderBannerActions" hidden></div>
           </div>
@@ -228,7 +228,13 @@
             <p class="tax-slug-hint" id="newSubcatSlugPreview">URL pública: <code>/catalogo/—</code></p>
           </form>
 
-          <p class="order-note">Arrastrá las familias dentro de su categoría y las subcategorías dentro de su familia. También podés usar las flechas. Cada cambio se guarda automáticamente.</p>
+          <div class="order-banner" id="subcatOrderBanner" data-order-state="active" data-order-dirty="false">
+            <p class="order-note" id="subcatOrderHint" role="status">Arrastrá las familias dentro de su categoría y las subcategorías dentro de su familia, o usá las flechas. Guardá cuando termines.</p>
+            <div class="order-banner-actions" id="subcatOrderActions">
+              <button type="button" class="btn btn-outline btn-sm" id="discardSubcatOrderBtn" hidden>Descartar cambios</button>
+              <button type="button" class="btn btn-primary btn-sm" id="saveSubcatOrderBtn" disabled>Guardar orden</button>
+            </div>
+          </div>
           <div class="subcat-columns">
             <div class="tax-panel">
               <div class="tax-panel-head">
@@ -260,7 +266,13 @@
             <p class="tax-slug-hint" id="newIndustrySlugPreview">URL pública: <code>/catalogo?industry=—</code></p>
           </form>
 
-          <p class="order-note">Arrastrá una industria o usá las flechas para cambiar su posición. Cada cambio se guarda automáticamente.</p>
+          <div class="order-banner" id="industryOrderBanner" data-order-state="active" data-order-dirty="false">
+            <p class="order-note" id="industryOrderHint" role="status">Arrastrá una industria o usá las flechas para cambiar su posición. Guardá cuando termines.</p>
+            <div class="order-banner-actions" id="industryOrderActions">
+              <button type="button" class="btn btn-outline btn-sm" id="discardIndustryOrderBtn" hidden>Descartar cambios</button>
+              <button type="button" class="btn btn-primary btn-sm" id="saveIndustryOrderBtn" disabled>Guardar orden</button>
+            </div>
+          </div>
           <div class="tax-panel">
             <div class="tax-panel-head">
               <h3>Industrias del Catálogo</h3>
@@ -684,6 +696,7 @@
 
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <p class="sr-only" id="orderLiveRegion" aria-live="polite" aria-atomic="true"></p>
 
   <script type="module" src="/src/pages/admin/main.ts"></script>
 </body>
