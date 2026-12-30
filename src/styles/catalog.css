@@ -278,7 +278,7 @@ html:has(body[data-page="catalog"]) { overflow-anchor: none; }
 .subcat-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   margin: 2px 0 6px 12px;
   padding-left: 10px;
   border-left: 1px solid var(--rule);
@@ -289,7 +289,7 @@ html:has(body[data-page="catalog"]) { overflow-anchor: none; }
   background: none;
   border: none;
   text-align: left;
-  padding: 5px 8px;
+  padding: 4px 8px;
   font-size: 13.5px;
   color: var(--ink-muted);
   cursor: pointer;
@@ -817,10 +817,15 @@ a.product-stage img, a.product-stage .product-img-fallback {
   .products-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Reserve the chevron space for every family, including direct links. */
+.cat-tree > .subcat-list > .subcat-btn > span:first-child {
+  position: relative;
+  padding-inline-start: 12px;
+}
 .family-btn > span:first-child::before {
   content: '›';
-  display: inline-block;
-  margin-right: 7px;
+  position: absolute;
+  inset-inline-start: 0;
   font-weight: 700;
 }
 .family-btn[aria-expanded="true"] { color: var(--blue); font-weight: 600; }
