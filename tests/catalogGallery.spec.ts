@@ -19,6 +19,26 @@ test('catalog uses the CDN for R2 keys and previous uploads, preserving external
 });
 
 for (const width of [1280, 375]) {
+  test('catalog keeps the category above the enlarged photo at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await mockCatalogApi(page);
+    await page.goto('/catalogo');
+    const stage = page.locator('#product-photo-1');
+    const label = stage.locator('.cat-pill-tag');
+    const image = stage.locator('img');
+    await expect(label).toBeVisible();
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(img => (img as HTMLImageElement).decode());
+    await image.hover();
+    await image.evaluate(img => Promise.all(img.getAnimations().map(a => a.finished)));
+    const tag = (await label.boundingBox())!;
+    const photo = (await image.boundingBox())!;
+    const frame = (await stage.boundingBox())!;
+    expect(photo.height).toBeGreaterThan(200);
+    expect(photo.y).toBeGreaterThan(tag.y + tag.height);
+    expect(photo.y + photo.height).toBeLessThan(frame.y + frame.height);
+  });
+
   test(
     'public photo gallery opens on the cover and follows saved order at ' + width,
     async ({ page }) => {

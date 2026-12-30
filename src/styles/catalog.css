@@ -547,7 +547,20 @@ html:has(body[data-page="catalog"]) { overflow-anchor: none; }
   position: relative;
 }
 
-a.product-stage { width: 100%; cursor: pointer; }
+.catalog-workspace .product-stage {
+  height: 296px;
+  padding: 12px 16px 16px;
+}
+
+a.product-stage {
+  width: 100%;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: 12px;
+  justify-items: center;
+}
 a.product-stage:focus-visible { outline-offset: -3px; }
 .product-stage-label {
   position: absolute;
@@ -564,6 +577,10 @@ a.product-stage:focus-visible { outline-offset: -3px; }
   width: auto;
   object-fit: contain;
   transition: transform 0.25s ease;
+}
+a.product-stage img, a.product-stage .product-img-fallback {
+  grid-row: 2;
+  max-height: 100%;
 }
 .product-card:hover .product-stage img { transform: scale(1.04); }
 
@@ -600,10 +617,8 @@ a.product-stage:focus-visible { outline-offset: -3px; }
 }
 
 .cat-pill-tag {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  max-width: calc(100% - 24px);
+  justify-self: start;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
