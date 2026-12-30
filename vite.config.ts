@@ -39,7 +39,6 @@ export default defineConfig(({ mode }) => {
                 .replaceAll('{{home}}', catalog || product ? '/' : '#top')
                 .replaceAll('{{sections}}', catalog || product ? '/' : '')
                 .replaceAll('{{catalog}}', catalog ? '#top' : '/catalogo')
-                .replaceAll('{{catalogLabel}}', catalog ? 'Catálogo' : 'Ver Catálogo')
                 .replaceAll('{{catalogCurrent}}', catalog ? current : '')
                 .replaceAll('{{homeCurrent}}', catalog || product ? '' : current)
                 .replaceAll('{{waQuery}}', catalog

@@ -71,7 +71,6 @@ function updateShell(page: Page) {
     link.href = catalog ? '#top' : history.state?.catalogUrl ?? '/catalogo';
     if (catalog) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
-    if (link.classList.contains('btn')) link.textContent = catalog ? 'Catálogo' : 'Ver Catálogo';
   }
   getById('inquiryContext').classList.remove('show');
   getById<HTMLAnchorElement>('waCard').href = buildWhatsAppUrl(catalog

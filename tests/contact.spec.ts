@@ -9,7 +9,7 @@ test('shared contact channels preserve catalog quote messages', async ({ page })
   expect(channels).toHaveLength(3);
   await expect(contact.locator('#waCard')).toHaveAttribute('href', 'https://wa.me/5491167357139');
   await page.goto('/catalogo.html');
-  await page.locator('.header-actions .btn-primary').click();
+  await page.locator('.nav-desktop').getByRole('link', { name: 'Contacto' }).click();
   await expect(contact).toBeInViewport();
   await expect(contact.locator('.ch-kicker')).toHaveText(channels);
   await expect(contact.locator('#inquiryContext')).toBeHidden();

@@ -111,7 +111,10 @@ test('repeated visits to the same catalog URL keep distinct history positions', 
   await scroll(580);
   await page.locator('header .brand-link').click();
   await expect(page.locator('#homeView')).toBeVisible();
-  await page.locator('header .header-actions [data-catalog]').click();
+  const active = page.locator('.nav-desktop [aria-current="page"]');
+  await expect(active).toHaveText('Inicio');
+  await page.locator('.nav-desktop [data-catalog]').click();
+  await expect(active).toHaveText('Productos');
   await expect(page.locator('#catalogView')).toBeVisible();
   await scroll(910);
   await page.goBack();

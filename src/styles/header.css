@@ -81,12 +81,10 @@
 }
 
 .nav-desktop a:hover { color: var(--blue); }
-.nav-desktop [aria-current="page"] { color: var(--blue); }
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.site-header nav [aria-current="page"] {
+  color: var(--blue);
+  text-decoration: underline 3px var(--amber);
+  text-underline-offset: 6px;
 }
 
 .menu-toggle {
@@ -112,14 +110,6 @@
 .mobile-drawer nav { display: flex; flex-direction: column; gap: 14px; }
 .mobile-drawer a { font-size: 16px; font-weight: 600; padding: 8px 0; border-bottom: 1px solid var(--surface); }
 
-.header-actions .btn-sm { padding: 11px 18px; font-size: 14px; }
-.header-actions .btn-outline { min-width: 130px; }
-.header-actions [aria-current="page"] {
-  background: var(--blue-tint);
-  border-color: var(--blue);
-  color: var(--blue);
-}
-.mobile-drawer [aria-current="page"] { color: var(--blue); }
 .mobile-drawer { position: absolute; width: 100%; max-height: calc(100dvh - 85px); overflow-y: auto; }
 section[id] { scroll-margin-top: 85px; }
 
@@ -130,7 +120,7 @@ section[id] { scroll-margin-top: 85px; }
 }
 
 @media (max-width: 960px) {
-  .nav-desktop, .header-actions .btn-outline { display: none; }
+  .nav-desktop { display: none; }
   .menu-toggle { display: inline-flex; }
 }
 
@@ -138,13 +128,10 @@ section[id] { scroll-margin-top: 85px; }
   .utility-bar { display: none; }
   .header-inner { height: 68px; }
   .brand-logo { height: 30px; }
-  .header-actions .btn-primary { padding: 9px 14px; font-size: 13px; }
   section[id] { scroll-margin-top: 69px; }
 }
 
 @media (max-width: 380px) {
-  .header-inner, .header-actions { gap: 6px; }
-  .header-inner { padding-inline: 10px; }
-  .header-actions .btn-primary { padding-inline: 7px; }
+  .header-inner { gap: 6px; padding-inline: 10px; }
   .brand-logo { height: 24px; }
 }

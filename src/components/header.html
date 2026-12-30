@@ -16,32 +16,30 @@
 
       <nav class="nav-desktop" aria-label="Navegación principal">
         <a data-home href="{{home}}" {{homeCurrent}}>Inicio</a>
+        <a data-catalog href="{{catalog}}" {{catalogCurrent}}>Productos</a>
         <a data-section href="{{sections}}#marcas">Marcas</a>
         <a data-section href="{{sections}}#industrias">Industrias</a>
         <a data-section href="{{sections}}#nosotros">Nosotros</a>
+        <a href="#contacto">Contacto</a>
       </nav>
 
-      <div class="header-actions">
-        <a data-catalog href="{{catalog}}" {{catalogCurrent}} class="btn btn-outline btn-sm">{{catalogLabel}}</a>
-        <a href="#contacto" class="btn btn-primary btn-sm">Contacto Comercial</a>
-        <button type="button" class="menu-toggle" id="menuToggle" aria-label="Abrir menú" aria-controls="mobileDrawer" aria-expanded="false">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <line x1="3" y1="6" x2="21" y2="6"></line>
-            <line x1="3" y1="12" x2="21" y2="12"></line>
-            <line x1="3" y1="18" x2="21" y2="18"></line>
-          </svg>
-        </button>
-      </div>
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="Abrir menú" aria-controls="mobileDrawer" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
     </div>
 
     <div class="mobile-drawer" id="mobileDrawer">
       <nav aria-label="Navegación móvil">
         <a data-home href="{{home}}" {{homeCurrent}}>Inicio</a>
-        <a data-catalog href="{{catalog}}" {{catalogCurrent}}>Catálogo Completo</a>
+        <a data-catalog href="{{catalog}}" {{catalogCurrent}}>Productos</a>
         <a data-section href="{{sections}}#marcas">Marcas</a>
         <a data-section href="{{sections}}#industrias">Industrias</a>
         <a data-section href="{{sections}}#nosotros">Nosotros</a>
-        <a href="#contacto">Contacto Comercial</a>
+        <a href="#contacto">Contacto</a>
       </nav>
     </div>
   </header>

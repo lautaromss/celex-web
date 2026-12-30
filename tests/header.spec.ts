@@ -8,18 +8,21 @@ test('shared header fits both pages and keeps catalog filters', async ({ page })
   for (const path of ['/index.html', '/catalogo.html?q=test']) {
     await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
-    await expect(header.locator('.nav-desktop a')).toHaveText(
-      ['Inicio', 'Marcas', 'Industrias', 'Nosotros'],
-    );
+    for (const menu of ['.nav-desktop', '#mobileDrawer']) {
+      await expect(header.locator(menu + ' a')).toHaveText(
+        ['Inicio', 'Productos', 'Marcas', 'Industrias', 'Nosotros', 'Contacto'],
+      );
+      const active = header.locator(menu + ' [aria-current="page"]');
+      await expect(active).toHaveText(path.includes('catalogo') ? 'Productos' : 'Inicio');
+      await expect(active).toHaveCSS('text-decoration-line', 'underline');
+      await expect(active).toHaveCSS('text-decoration-color', 'rgb(245, 162, 46)');
+    }
     for (const width of [1440, 1241, 1024, 961, 768, 390, 381, 320]) {
       await page.setViewportSize({ width, height: 800 });
       const fits = await header.locator('.header-inner').evaluate(el => el.scrollWidth <= el.clientWidth);
       expect(fits, path + ' at ' + width).toBe(true);
     }
     await toggle.click();
-    await expect(header.locator('#mobileDrawer [aria-current]')).toHaveText(
-      path.includes('catalogo') ? 'Catálogo Completo' : 'Inicio',
-    );
     await page.keyboard.press('Escape');
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
