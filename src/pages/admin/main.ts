@@ -1,4 +1,12 @@
-import { bindOrder, orderTools } from './ordering';
+import {
+  bindOrder,
+  createOrderDraftStore,
+  focusOrderButton,
+  orderMovedBadge,
+  orderTools,
+  type OrderKind,
+  type OrderMoveEvent,
+} from './ordering';
 import { productTaxonomy } from './productTaxonomy';
 import { categoryPath, hasFamilies } from '../../config/catalogFilters';
 import { productPath } from '../catalog/productPath';
@@ -71,11 +79,63 @@ interface ProductDraftSnapshot {
 }
 
 const UNSAVED_CONFIRM_MESSAGE = 'Tenés cambios sin guardar. ¿Descartarlos y cerrar?';
+const ORDER_UNSAVED_CONFIRM_MESSAGE =
+  'Tenés cambios de orden sin guardar. ¿Descartarlos y continuar?';
+const ORDER_LOCKED_TITLE = 'Guardá o descartá los cambios de orden primero';
+
+const orderDrafts = createOrderDraftStore();
 
 let db: CatalogData;
 let taxonomy: ReturnType<typeof productTaxonomy> | undefined;
 let productInitialSnapshot: ProductDraftSnapshot | null = null;
 let productSlugManual = false;
+
+function activeOrderKindForView(view: AdminView): OrderKind | null {
+  if (view === 'products') return 'products';
+  if (view === 'subcategories') return 'categories';
+  if (view === 'industries') return 'industries';
+  return null;
+}
+
+function announceOrderMove(name: string, index: number, total: number, dirty: boolean): void {
+  const region = document.getElementById('orderLiveRegion');
+  if (!region) return;
+  region.textContent = `${name ? `${name}: ` : ''}Posición ${index + 1} de ${total}${dirty ? ' (sin guardar)' : ''}.`;
+}
+
+function rerenderOrderKind(kind: OrderKind): void {
+  if (!db) return;
+  if (kind === 'products') renderProducts();
+  else if (kind === 'categories') renderSubcategories();
+  else renderIndustries();
+}
+
+function confirmDiscardOrderChanges(kind?: OrderKind): boolean {
+  const hasDirty = kind ? orderDrafts.isDirty(kind) : orderDrafts.hasAnyDirty();
+  if (!hasDirty) return true;
+  if (orderDrafts.isSaving()) return false;
+  if (!window.confirm(ORDER_UNSAVED_CONFIRM_MESSAGE)) return false;
+  if (kind) {
+    orderDrafts.clear(kind);
+    rerenderOrderKind(kind);
+  } else {
+    const dirtyKinds: OrderKind[] = (['products', 'categories', 'industries'] as const).filter(
+      (k) => orderDrafts.isDirty(k),
+    );
+    orderDrafts.clearAll();
+    dirtyKinds.forEach((k) => rerenderOrderKind(k));
+  }
+  return true;
+}
+
+function syncTopbarHeight(): void {
+  const topbar = document.querySelector<HTMLElement>('.topbar');
+  if (!topbar) return;
+  const height = Math.round(topbar.getBoundingClientRect().height);
+  if (height > 0) {
+    document.documentElement.style.setProperty('--topbar-h', `${height}px`);
+  }
+}
 
 function categoryName(id: string) {
   return categoryPath(db.categories, Number(id)).slice(1).map(c => c.name).join(' › ');
@@ -250,6 +310,11 @@ function setOrderPickerOpen(open: boolean): void {
 
 function enterProductReorderMode(subcategoryId: string): void {
   if (!db) return;
+  const alreadySameSubcat = ui.view === 'products' && ui.filters.cat === subcategoryId;
+  if (!alreadySameSubcat) {
+    const currentKind = activeOrderKindForView(ui.view);
+    if (currentKind && !confirmDiscardOrderChanges(currentKind)) return;
+  }
   if (ui.view !== 'products') {
     switchView('products');
   }
@@ -279,12 +344,69 @@ function enterProductReorderMode(subcategoryId: string): void {
 }
 
 function exitProductReorderMode(): void {
+  if (!confirmDiscardOrderChanges('products')) return;
   cancelSearchDebounce();
   ui.page = 1;
   ui.filters.cat = '';
   getById<HTMLSelectElement>('fCategory').value = '';
   setOrderPickerOpen(false);
   renderProducts();
+}
+
+function discardProductOrder(): void {
+  if (!orderDrafts.isDirty('products') || orderDrafts.isSaving('products')) return;
+  orderDrafts.clear('products');
+  renderProducts();
+  showToast('Cambios descartados', 'Se restauró el orden guardado de los productos.');
+}
+
+async function saveProductOrder(subcatName?: string): Promise<void> {
+  await orderDrafts.save('products', {
+    panel: getById('view-products'),
+    reload: reloadCatalog,
+    notify: showToast,
+    onStateChange: () => renderProducts(),
+    successDetail: (movedCount) => {
+      const target = subcatName ? ` en ${subcatName}` : '';
+      return `Se guardó el nuevo orden${target} (${movedCount} ${movedCount === 1 ? 'producto movido' : 'productos movidos'}).`;
+    },
+  });
+}
+
+function discardSubcatOrder(): void {
+  if (!orderDrafts.isDirty('categories') || orderDrafts.isSaving('categories')) return;
+  orderDrafts.clear('categories');
+  renderSubcategories();
+  showToast('Cambios descartados', 'Se restauró el orden guardado de subcategorías.');
+}
+
+async function saveSubcatOrder(): Promise<void> {
+  await orderDrafts.save('categories', {
+    panel: getById('view-subcategories'),
+    reload: reloadCatalog,
+    notify: showToast,
+    onStateChange: () => renderSubcategories(),
+    successDetail: (movedCount) =>
+      `Se guardó el orden de subcategorías (${movedCount} ${movedCount === 1 ? 'elemento movido' : 'elementos movidos'}).`,
+  });
+}
+
+function discardIndustryOrder(): void {
+  if (!orderDrafts.isDirty('industries') || orderDrafts.isSaving('industries')) return;
+  orderDrafts.clear('industries');
+  renderIndustries();
+  showToast('Cambios descartados', 'Se restauró el orden guardado de industrias.');
+}
+
+async function saveIndustryOrder(): Promise<void> {
+  await orderDrafts.save('industries', {
+    panel: getById('view-industries'),
+    reload: reloadCatalog,
+    notify: showToast,
+    onStateChange: () => renderIndustries(),
+    successDetail: (movedCount) =>
+      `Se guardó el orden de industrias (${movedCount} ${movedCount === 1 ? 'industria movida' : 'industrias movidas'}).`,
+  });
 }
 
 function renderSummary(): void {
@@ -313,7 +435,7 @@ function liveProductUrl(product: Product): string | null {
   return productPath({ slug: product.source.slug, id: product.id });
 }
 
-function productStatusBadges(product: Product): string {
+function productStatusBadges(product: Product, disabled = false): string {
   const pubClass = product.published ? 'published-label' : 'draft-label';
   const pubText = product.published ? 'Publicado' : 'Borrador';
   const pubAria = product.published
@@ -326,8 +448,19 @@ function productStatusBadges(product: Product): string {
   const featAria = product.featured
     ? `Destacado — quitar ${product.name} de destacados`
     : `Destacar ${product.name}`;
+  const disabledAttr = disabled ? ' disabled' : '';
+  const pubTitle = disabled
+    ? ORDER_LOCKED_TITLE
+    : product.published
+      ? 'Mover a borrador'
+      : 'Publicar producto';
+  const featTitle = disabled
+    ? ORDER_LOCKED_TITLE
+    : product.featured
+      ? 'Quitar de destacados'
+      : 'Marcar como destacado';
 
-  return `<span class="prod-status-badges"><button type="button" class="status-toggle ${pubClass}" aria-pressed="${product.published ? 'true' : 'false'}" aria-label="${escapeHtml(pubAria)}" title="${product.published ? 'Mover a borrador' : 'Publicar producto'}" data-toggle-published="${product.id}">${pubText}</button><button type="button" class="status-toggle ${featClass}" aria-pressed="${product.featured ? 'true' : 'false'}" aria-label="${escapeHtml(featAria)}" title="${product.featured ? 'Quitar de destacados' : 'Marcar como destacado'}" data-toggle-featured="${product.id}">${featText}</button></span>`;
+  return `<span class="prod-status-badges"><button type="button" class="status-toggle ${pubClass}" aria-pressed="${product.published ? 'true' : 'false'}" aria-label="${escapeHtml(pubAria)}" title="${escapeHtml(pubTitle)}" data-toggle-published="${product.id}"${disabledAttr}>${pubText}</button><button type="button" class="status-toggle ${featClass}" aria-pressed="${product.featured ? 'true' : 'false'}" aria-label="${escapeHtml(featAria)}" title="${escapeHtml(featTitle)}" data-toggle-featured="${product.id}"${disabledAttr}>${featText}</button></span>`;
 }
 
 function productLiveLinkHtml(product: Product): string {
@@ -471,21 +604,46 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
   const leaf = db.subcategories.find(s => s.id === cat);
   const filtered = Boolean(q.trim() || brand || ind || status || featured || missingImage);
   const complete = Boolean(leaf && !filtered && list.every(p => p.source.category_ids.length === 1));
+  const reorderActive = complete && list.length >= 2;
+  if (!reorderActive && orderDrafts.isDirty('products')) {
+    orderDrafts.clear('products');
+  }
 
-  const totalPages = Math.max(1, Math.ceil(list.length / PRODUCTS_PAGE_SIZE));
+  const orderedResult =
+    reorderActive && leaf
+      ? orderDrafts.applyOrder('products', Number(leaf.id), list, (p) => p.id)
+      : { ordered: list, originalIndices: new Map<number, number>() };
+  const orderedList = orderedResult.ordered;
+  const originalIndices = orderedResult.originalIndices;
+  const productsDirty = reorderActive && orderDrafts.isDirty('products');
+  const productsSaving = orderDrafts.isSaving('products');
+  const rowActionsDisabled = productsDirty || productsSaving;
+  const movedCount = productsDirty ? orderDrafts.getMovedCount('products') : 0;
+
+  const heroNewBtn = getById<HTMLButtonElement>('heroNewProductBtn');
+  heroNewBtn.disabled = rowActionsDisabled;
+  if (rowActionsDisabled) heroNewBtn.title = ORDER_LOCKED_TITLE;
+  else heroNewBtn.removeAttribute('title');
+
+  const totalPages = Math.max(1, Math.ceil(orderedList.length / PRODUCTS_PAGE_SIZE));
   ui.page = complete ? 1 : Math.min(Math.max(1, ui.page), totalPages);
   const start = complete ? 0 : (ui.page - 1) * PRODUCTS_PAGE_SIZE;
-  const visible = complete ? list : list.slice(start, start + PRODUCTS_PAGE_SIZE);
+  const visible = complete ? orderedList : orderedList.slice(start, start + PRODUCTS_PAGE_SIZE);
   const showPagination = !complete && totalPages > 1;
 
-  const tools = (p: Product, i: number) => complete ? orderTools(p.sku.trim() || p.name, i, visible.length) : '';
+  const tools = (p: Product, i: number) =>
+    complete
+      ? orderTools(p.sku.trim() || p.name, i, visible.length, {
+          disabled: productsSaving,
+          showPosition: reorderActive,
+        })
+      : '';
   const group = db.categories.find(c => c.id === Number(cat));
   const path = group ? categoryPath(db.categories, group.id).map(c => c.name).join(' › ') + ' · ' : '';
   const blockingProducts =
     leaf && !filtered && !complete
       ? list.filter((p) => p.source.category_ids.length !== 1)
       : [];
-  const reorderActive = complete && list.length >= 2;
   const orderBanner = getById('orderBanner');
   const orderBannerActions = getById('orderBannerActions');
   const openOrderBtn = getById<HTMLButtonElement>('openOrderPickerBtn');
@@ -496,30 +654,49 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
 
   const pageNote = showPagination
     ? ` · Página ${ui.page} de ${totalPages}`
-    : complete && list.length > PRODUCTS_PAGE_SIZE
+    : complete && orderedList.length > PRODUCTS_PAGE_SIZE
       ? ' (vista completa para ordenar)'
       : '';
-  const hintPrefix = reorderActive ? 'Modo ordenamiento activo · ' : '';
-  getById('orderHint').textContent =
-    hintPrefix +
-    path +
-    `${list.length} ${list.length === 1 ? 'producto' : 'productos'}${pageNote} · ` +
-    (!leaf
-      ? 'Elegí una subcategoría para ordenar sus productos.'
-      : filtered
-        ? 'Quitá los demás filtros para ordenar la subcategoría completa.'
-        : !complete
-          ? 'Revisá los productos con más de una categoría antes de ordenar.'
-          : list.length < 2
-            ? 'Se necesitan dos productos para cambiar el orden.'
-            : 'Arrastrá los productos o usá las flechas. Cada cambio se guarda automáticamente.');
+  if (productsSaving) {
+    getById('orderHint').textContent = `Guardando nuevo orden · ${path}${orderedList.length} productos…`;
+  } else if (productsDirty) {
+    getById('orderHint').textContent =
+      `Modo ordenamiento activo · ${path}Cambios sin guardar (${movedCount} ${movedCount === 1 ? 'producto cambió' : 'productos cambiaron'} de posición). Guardá o descartá antes de editar.`;
+  } else {
+    const hintPrefix = reorderActive ? 'Modo ordenamiento activo · ' : '';
+    getById('orderHint').textContent =
+      hintPrefix +
+      path +
+      `${orderedList.length} ${orderedList.length === 1 ? 'producto' : 'productos'}${pageNote} · ` +
+      (!leaf
+        ? 'Elegí una subcategoría para ordenar sus productos.'
+        : filtered
+          ? 'Quitá los demás filtros para ordenar la subcategoría completa.'
+          : !complete
+            ? 'Revisá los productos con más de una categoría antes de ordenar.'
+            : orderedList.length < 2
+              ? 'Se necesitan dos productos para cambiar el orden.'
+              : 'Arrastrá los productos o usá las flechas y guardá cuando termines.');
+  }
 
+  orderBanner.dataset.orderDirty = productsDirty ? 'true' : 'false';
   if (reorderActive) {
     orderBanner.dataset.orderState = 'active';
     orderBannerActions.hidden = false;
-    orderBannerActions.innerHTML =
-      '<button type="button" class="btn btn-outline btn-sm" id="exitOrderModeBtn">Salir de ordenamiento</button>';
-    getById('exitOrderModeBtn').addEventListener('click', exitProductReorderMode);
+    if (productsDirty || productsSaving) {
+      orderBannerActions.innerHTML =
+        `<button type="button" class="btn btn-outline btn-sm" id="discardProductOrderBtn"${productsSaving ? ' disabled' : ''}>Descartar cambios</button>` +
+        `<button type="button" class="btn btn-primary btn-sm" id="saveProductOrderBtn"${productsSaving ? ' disabled' : ''}>${productsSaving ? 'Guardando…' : 'Guardar orden'}</button>`;
+      getById('discardProductOrderBtn').addEventListener('click', discardProductOrder);
+      getById('saveProductOrderBtn').addEventListener('click', () =>
+        void saveProductOrder(leaf?.name),
+      );
+    } else {
+      orderBannerActions.innerHTML =
+        '<button type="button" class="btn btn-outline btn-sm" id="exitOrderModeBtn">Salir de ordenamiento</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" id="saveProductOrderBtn" disabled>Guardar orden</button>';
+      getById('exitOrderModeBtn').addEventListener('click', exitProductReorderMode);
+    }
   } else if (leaf && filtered) {
     orderBanner.dataset.orderState = 'blocked';
     orderBannerActions.hidden = false;
@@ -548,12 +725,21 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
     orderBannerActions.innerHTML = '';
   }
   syncOrderSubcatSelect();
-  getById('emptyProducts').hidden = list.length > 0;
+  getById('emptyProducts').hidden = orderedList.length > 0;
+
+  const rowActionDisabledAttr = rowActionsDisabled
+    ? ` disabled title="${escapeHtml(ORDER_LOCKED_TITLE)}"`
+    : '';
 
   getById('productsTableBody').innerHTML = visible
     .map(
-      (p, i) => `
-      <tr data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
+      (p, i) => {
+        const origIdx = originalIndices.get(p.id);
+        const movedClass = origIdx !== undefined ? ' class="is-order-moved"' : '';
+        const movedBadge = orderMovedBadge(origIdx, i);
+        const orderName = p.sku.trim() || p.name;
+        return `
+      <tr${movedClass} data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}" data-order-name="${escapeHtml(orderName)}">
         <td>
           <div class="prod-cell-main">
             ${tools(p, i)}
@@ -561,7 +747,7 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
               ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : `<span style="font-size:10px;color:var(--ink-light);">N/A</span>`}
             </div>
             <div style="min-width:0;">
-              <div class="prod-sku">${productStatusBadges(p)}<span>${escapeHtml(p.sku)}</span><span class="prod-brand-inline">${p.sku.trim() ? ' · ' : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
+              <div class="prod-sku">${productStatusBadges(p, rowActionsDisabled)}${movedBadge}<span>${escapeHtml(p.sku)}</span><span class="prod-brand-inline">${p.sku.trim() ? ' · ' : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <div class="prod-desc-short">${escapeHtml(previews.get(p.id)?.description)}</div>
               ${p.characteristics ? `<div class="prod-char-short">${escapeHtml(previews.get(p.id)?.specs)}</div>` : ''}
@@ -587,13 +773,14 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
         <td>
           <div class="row-actions">
             ${productLiveLinkHtml(p)}
-            <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
-            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}">Duplicar</button>
-            <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}"${rowActionDisabledAttr}>Editar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}"${rowActionDisabledAttr}>Duplicar</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}"${rowActionDisabledAttr}>Eliminar</button>
           </div>
         </td>
       </tr>
-    `,
+    `;
+      },
     )
     .join('');
 
@@ -602,12 +789,17 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
   mobileList.innerHTML = visible.length
     ? visible
         .map(
-          (p, i) => `
-        <article class="m-prod-card" data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}">
+          (p, i) => {
+            const origIdx = originalIndices.get(p.id);
+            const movedClass = origIdx !== undefined ? ' is-order-moved' : '';
+            const movedBadge = orderMovedBadge(origIdx, i);
+            const orderName = p.sku.trim() || p.name;
+            return `
+        <article class="m-prod-card${movedClass}" data-order-id="${p.id}" data-order-parent="${leaf?.id ?? ''}" data-order-name="${escapeHtml(orderName)}">
           <div class="m-prod-top">
             <div class="prod-thumb">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : ''}</div>
             <div style="min-width:0;flex:1;">
-              <div class="prod-sku">${productStatusBadges(p)}<span>${p.sku.trim() ? `${escapeHtml(p.sku.trim())} · ` : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
+              <div class="prod-sku">${productStatusBadges(p, rowActionsDisabled)}${movedBadge}<span>${p.sku.trim() ? `${escapeHtml(p.sku.trim())} · ` : ''}${escapeHtml(label(db.brands, p.brand) || 'Sin marca')}</span></div>
               <div class="prod-name">${escapeHtml(p.name)}</div>
               <span class="cat-badge ${p.category}" style="margin-top:4px;">${categoryLabel(p)}</span>
             </div>
@@ -617,42 +809,67 @@ function renderProducts(focusHint?: 'prev' | 'next' | 'page'): void {
           <div class="m-prod-actions">
             ${tools(p, i)}
             ${productLiveLinkHtml(p)}
-            <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
-            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}">Duplicar</button>
-            <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}">Eliminar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}"${rowActionDisabledAttr}>Editar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-dup-prod="${p.id}"${rowActionDisabledAttr}>Duplicar</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${p.id}"${rowActionDisabledAttr}>Eliminar</button>
           </div>
         </article>
-      `,
+      `;
+          },
         )
         .join('')
     : `<div class="empty-banner" style="background:#fff;border:1px solid var(--rule);"><h3>Sin productos</h3><p>Limpiá los filtros o creá uno nuevo.</p></div>`;
 
-  renderProductsPagination(list.length, totalPages, start, visible.length, showPagination, focusHint);
+  renderProductsPagination(orderedList.length, totalPages, start, visible.length, showPagination, focusHint);
 
-  if (complete) {
-    bindOrder(getById('productsTableBody'), 'products', reloadCatalog, showToast);
-    bindOrder(getById('mobileProductsList'), 'products', reloadCatalog, showToast);
+  if (reorderActive) {
+    const onProductMove = (move: OrderMoveEvent): void => {
+      const res = orderDrafts.recordMove(
+        'products',
+        move.parent,
+        move.currentIds,
+        move.fromIndex,
+        move.toIndex,
+      );
+      if (!res) return;
+      renderProducts();
+      announceOrderMove(move.name, res.toIndex, res.total, res.dirty);
+      if (move.source === 'button') {
+        focusOrderButton(move.container, res.id, move.step);
+      }
+    };
+    bindOrder(getById('productsTableBody'), { disabled: productsSaving, onMove: onProductMove });
+    bindOrder(getById('mobileProductsList'), { disabled: productsSaving, onMove: onProductMove });
   }
   queryAll<HTMLButtonElement>('[data-toggle-published]').forEach((btn) =>
-    btn.addEventListener('click', () =>
-      void toggleProductFlag(Number(btn.dataset.togglePublished), 'published', btn),
-    ),
+    btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
+      void toggleProductFlag(Number(btn.dataset.togglePublished), 'published', btn);
+    }),
   );
   queryAll<HTMLButtonElement>('[data-toggle-featured]').forEach((btn) =>
-    btn.addEventListener('click', () =>
-      void toggleProductFlag(Number(btn.dataset.toggleFeatured), 'featured', btn),
-    ),
+    btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
+      void toggleProductFlag(Number(btn.dataset.toggleFeatured), 'featured', btn);
+    }),
   );
   queryAll<HTMLButtonElement>('[data-edit-prod]').forEach((btn) =>
-    btn.addEventListener('click', () => openProductDrawer(Number(btn.dataset.editProd))),
+    btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
+      openProductDrawer(Number(btn.dataset.editProd));
+    }),
   );
   queryAll<HTMLButtonElement>('[data-dup-prod]').forEach((btn) =>
-    btn.addEventListener('click', () =>
-      openProductDrawer(null, { duplicateFromId: Number(btn.dataset.dupProd) }),
-    ),
+    btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
+      openProductDrawer(null, { duplicateFromId: Number(btn.dataset.dupProd) });
+    }),
   );
   queryAll<HTMLButtonElement>('[data-del-prod]').forEach((btn) =>
-    btn.addEventListener('click', () => void deleteProduct(Number(btn.dataset.delProd))),
+    btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
+      void deleteProduct(Number(btn.dataset.delProd));
+    }),
   );
 }
 
@@ -763,24 +980,74 @@ function renderSubcategories(): void {
   getById('subCountMedicion').textContent = `${med.length} subcategorías`;
   getById('subCountOptica').textContent = `${opt.length} subcategorías`;
 
+  const subcatsDirty = orderDrafts.isDirty('categories');
+  const subcatsSaving = orderDrafts.isSaving('categories');
+  const rowActionsDisabled = subcatsDirty || subcatsSaving;
+  const movedCount = subcatsDirty ? orderDrafts.getMovedCount('categories') : 0;
+
+  const addSubcatSubmit = getById('addSubcatForm').querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (addSubcatSubmit) {
+    addSubcatSubmit.disabled = rowActionsDisabled;
+    if (rowActionsDisabled) addSubcatSubmit.title = ORDER_LOCKED_TITLE;
+    else addSubcatSubmit.removeAttribute('title');
+  }
+
+  let hasReorderableGroup = false;
+
   const renderList = (leaves: Subcategory[], category: CategoryId, containerId: string): void => {
-    const items = hasFamilies(db.categories)
-      ? db.families.filter(f => f.category === category).flatMap(f => [f, ...leaves.filter(l => l.parentId === Number(f.id))])
-      : leaves;
+    const rootId = db.roots[category];
+    const originalIndices = new Map<number, number>();
+    let items: Subcategory[];
+    if (hasFamilies(db.categories)) {
+      const rootFamilies = db.families.filter((f) => f.category === category);
+      const orderedFams = orderDrafts.applyOrder(
+        'categories',
+        rootId,
+        rootFamilies,
+        (f) => Number(f.id),
+      );
+      orderedFams.originalIndices.forEach((origIdx, id) => originalIndices.set(id, origIdx));
+      if (orderedFams.ordered.length >= 2) hasReorderableGroup = true;
+      items = orderedFams.ordered.flatMap((f) => {
+        const children = leaves.filter((l) => l.parentId === Number(f.id));
+        const orderedChildren = orderDrafts.applyOrder(
+          'categories',
+          Number(f.id),
+          children,
+          (l) => Number(l.id),
+        );
+        orderedChildren.originalIndices.forEach((origIdx, id) => originalIndices.set(id, origIdx));
+        if (orderedChildren.ordered.length >= 2) hasReorderableGroup = true;
+        return [f, ...orderedChildren.ordered];
+      });
+    } else {
+      const orderedLeaves = orderDrafts.applyOrder(
+        'categories',
+        rootId,
+        leaves,
+        (l) => Number(l.id),
+      );
+      orderedLeaves.originalIndices.forEach((origIdx, id) => originalIndices.set(id, origIdx));
+      if (orderedLeaves.ordered.length >= 2) hasReorderableGroup = true;
+      items = orderedLeaves.ordered;
+    }
+
     const container = getById(containerId);
     if (items.length === 0) {
       container.innerHTML = `<div class="tax-row" style="color:var(--ink-light);">Sin subcategorías en esta categoría.</div>`;
       return;
     }
 
+    const lockAttr = rowActionsDisabled ? ` disabled title="${escapeHtml(ORDER_LOCKED_TITLE)}"` : '';
+
     container.innerHTML = items
       .map((sc) => {
         const family = db.families.includes(sc);
-        const peers = items.filter(item => item.parentId === sc.parentId);
+        const peers = items.filter((item) => item.parentId === sc.parentId);
         const index = peers.indexOf(sc);
-        const children = leaves.filter(l => l.parentId === Number(sc.id));
-        const linked = new Set([sc.id, ...children.map(l => l.id)]);
-        const count = db.products.filter(p => p.subcategories.some(id => linked.has(id))).length;
+        const children = leaves.filter((l) => l.parentId === Number(sc.id));
+        const linked = new Set([sc.id, ...children.map((l) => l.id)]);
+        const count = db.products.filter((p) => p.subcategories.some((id) => linked.has(id))).length;
 
         if (ui.editingSubcatId === sc.id) {
           return `
@@ -815,9 +1082,17 @@ function renderSubcategories(): void {
           `;
         }
 
+        const origIdx = originalIndices.get(Number(sc.id));
+        const movedClass = origIdx !== undefined ? ' is-order-moved' : '';
+        const movedBadge = orderMovedBadge(origIdx, index);
+        const delBlocked = Boolean(children.length || count);
+        const delAttr = delBlocked
+          ? 'disabled title="Contiene productos o subcategorías"'
+          : lockAttr;
+
         return `
-          <div class="tax-row ${family ? 'tax-family' : ''}" data-order-id="${sc.id}" data-order-parent="${sc.parentId}">
-            ${ui.editingSubcatId ? '' : orderTools(sc.name, index, peers.length)}
+          <div class="tax-row ${family ? 'tax-family' : ''}${movedClass}" data-order-id="${sc.id}" data-order-parent="${sc.parentId}" data-order-name="${escapeHtml(sc.name)}">
+            ${ui.editingSubcatId ? '' : orderTools(sc.name, index, peers.length, { disabled: subcatsSaving })}
             <div class="tax-row-info">
               <span class="tax-idx">${family ? '▾' : String(index + 1).padStart(2, '0')}</span>
               <div class="tax-name-block">
@@ -825,24 +1100,63 @@ function renderSubcategories(): void {
                 <span class="tax-slug">${escapeHtml(sc.slug)}</span>
               </div>
               <span class="tax-usage">${count} ${count === 1 ? 'prod.' : 'prods.'}</span>
+              ${movedBadge}
             </div>
             <div class="row-actions">
-              ${!family && count >= 2 ? `<button type="button" class="btn btn-outline btn-sm" data-order-sub-products="${escapeHtml(sc.id)}" aria-label="${escapeHtml(`Ordenar productos de ${sc.name}`)}">Ordenar productos</button>` : ''}
-              <button type="button" class="btn btn-outline btn-sm" data-edit-sub="${escapeHtml(sc.id)}">Editar</button>
-              <button type="button" class="btn btn-danger-outline btn-sm" data-del-sub="${escapeHtml(sc.id)}" ${children.length || count ? 'disabled title="Contiene productos o subcategorías"' : ''}>Eliminar</button>
+              ${!family && count >= 2 ? `<button type="button" class="btn btn-outline btn-sm" data-order-sub-products="${escapeHtml(sc.id)}" aria-label="${escapeHtml(`Ordenar productos de ${sc.name}`)}"${lockAttr}>Ordenar productos</button>` : ''}
+              <button type="button" class="btn btn-outline btn-sm" data-edit-sub="${escapeHtml(sc.id)}"${lockAttr}>Editar</button>
+              <button type="button" class="btn btn-danger-outline btn-sm" data-del-sub="${escapeHtml(sc.id)}" ${delAttr}>Eliminar</button>
             </div>
           </div>
         `;
       })
       .join('');
-    bindOrder(container, 'categories', reloadCatalog, showToast);
+    bindOrder(container, {
+      disabled: subcatsSaving || Boolean(ui.editingSubcatId),
+      onMove: (move) => {
+        const res = orderDrafts.recordMove(
+          'categories',
+          move.parent,
+          move.currentIds,
+          move.fromIndex,
+          move.toIndex,
+        );
+        if (!res) return;
+        renderSubcategories();
+        announceOrderMove(move.name, res.toIndex, res.total, res.dirty);
+        if (move.source === 'button') {
+          focusOrderButton(getById(containerId), res.id, move.step);
+        }
+      },
+    });
   };
 
   renderList(med, 'medicion', 'subcatListMedicion');
   renderList(opt, 'optica', 'subcatListOptica');
 
+  const subcatBanner = getById('subcatOrderBanner');
+  const subcatHint = getById('subcatOrderHint');
+  const subcatActions = getById('subcatOrderActions');
+  const discardSubcatBtn = getById<HTMLButtonElement>('discardSubcatOrderBtn');
+  const saveSubcatBtn = getById<HTMLButtonElement>('saveSubcatOrderBtn');
+  subcatBanner.dataset.orderDirty = subcatsDirty ? 'true' : 'false';
+  subcatActions.hidden = !hasReorderableGroup && !subcatsDirty;
+  discardSubcatBtn.hidden = !subcatsDirty && !subcatsSaving;
+  discardSubcatBtn.disabled = subcatsSaving;
+  saveSubcatBtn.disabled = !subcatsDirty || subcatsSaving;
+  saveSubcatBtn.textContent = subcatsSaving ? 'Guardando…' : 'Guardar orden';
+  if (subcatsSaving) {
+    subcatHint.textContent = 'Guardando nuevo orden de subcategorías…';
+  } else if (subcatsDirty) {
+    subcatHint.textContent = `Cambios sin guardar · ${movedCount} ${movedCount === 1 ? 'elemento cambió' : 'elementos cambiaron'} de posición. Guardá o descartá antes de editar.`;
+  } else {
+    subcatHint.textContent =
+      'Arrastrá las familias dentro de su categoría y las subcategorías dentro de su familia, o usá las flechas. Guardá cuando termines.';
+  }
+
   queryAll<HTMLButtonElement>('[data-order-sub-products]').forEach((btn) =>
     btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
       const id = btn.dataset.orderSubProducts;
       if (id) enterProductReorderMode(id);
     }),
@@ -850,6 +1164,7 @@ function renderSubcategories(): void {
 
   queryAll<HTMLButtonElement>('[data-edit-sub]').forEach((btn) =>
     btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
       ui.editingSubcatId = btn.dataset.editSub ?? null;
       renderSubcategories();
       document.getElementById('editSubName')?.focus();
@@ -953,7 +1268,30 @@ function renderSubcategories(): void {
 function renderIndustries(): void {
   syncNewIndustrySlugPreview();
   getById('indTotalBadge').textContent = `${db.industries.length} rubros`;
-  getById('industriesManageList').innerHTML = db.industries
+
+  const industriesDirty = orderDrafts.isDirty('industries');
+  const industriesSaving = orderDrafts.isSaving('industries');
+  const rowActionsDisabled = industriesDirty || industriesSaving;
+  const movedCount = industriesDirty ? orderDrafts.getMovedCount('industries') : 0;
+
+  const addIndustrySubmit = getById('addIndustryForm').querySelector<HTMLButtonElement>(
+    'button[type="submit"]',
+  );
+  if (addIndustrySubmit) {
+    addIndustrySubmit.disabled = rowActionsDisabled;
+    if (rowActionsDisabled) addIndustrySubmit.title = ORDER_LOCKED_TITLE;
+    else addIndustrySubmit.removeAttribute('title');
+  }
+
+  const { ordered: orderedIndustries, originalIndices } = orderDrafts.applyOrder(
+    'industries',
+    null,
+    db.industries,
+    (ind) => Number(ind.id),
+  );
+  const lockAttr = rowActionsDisabled ? ` disabled title="${escapeHtml(ORDER_LOCKED_TITLE)}"` : '';
+
+  getById('industriesManageList').innerHTML = orderedIndustries
     .map((ind, idx) => {
       const count = db.products.filter((p) => p.industries.includes(ind.id)).length;
       if (ui.editingIndustryId === ind.id) {
@@ -987,9 +1325,13 @@ function renderIndustries(): void {
         `;
       }
 
+      const origIdx = originalIndices.get(Number(ind.id));
+      const movedClass = origIdx !== undefined ? ' is-order-moved' : '';
+      const movedBadge = orderMovedBadge(origIdx, idx);
+
       return `
-        <div class="tax-row" data-order-id="${ind.id}">
-          ${ui.editingIndustryId ? '' : orderTools(ind.name, idx, db.industries.length)}
+        <div class="tax-row${movedClass}" data-order-id="${ind.id}" data-order-name="${escapeHtml(ind.name)}">
+          ${ui.editingIndustryId ? '' : orderTools(ind.name, idx, orderedIndustries.length, { disabled: industriesSaving })}
           <div class="tax-row-info">
             <span class="tax-idx">${String(idx + 1).padStart(2, '0')}</span>
             <div class="tax-name-block">
@@ -997,19 +1339,58 @@ function renderIndustries(): void {
               <span class="tax-slug">${escapeHtml(ind.slug)}</span>
             </div>
             <span class="tax-usage">${count} ${count === 1 ? 'producto' : 'productos'}</span>
+            ${movedBadge}
           </div>
           <div class="row-actions">
-            <button type="button" class="btn btn-outline btn-sm" data-edit-ind="${escapeHtml(ind.id)}">Editar</button>
-            <button type="button" class="btn btn-danger-outline btn-sm" data-del-ind="${escapeHtml(ind.id)}">Eliminar</button>
+            <button type="button" class="btn btn-outline btn-sm" data-edit-ind="${escapeHtml(ind.id)}"${lockAttr}>Editar</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-del-ind="${escapeHtml(ind.id)}"${lockAttr}>Eliminar</button>
           </div>
         </div>
       `;
     })
     .join('');
 
-  bindOrder(getById('industriesManageList'), 'industries', reloadCatalog, showToast);
+  const industryBanner = getById('industryOrderBanner');
+  const industryHint = getById('industryOrderHint');
+  const industryActions = getById('industryOrderActions');
+  const discardIndustryBtn = getById<HTMLButtonElement>('discardIndustryOrderBtn');
+  const saveIndustryBtn = getById<HTMLButtonElement>('saveIndustryOrderBtn');
+  industryBanner.dataset.orderDirty = industriesDirty ? 'true' : 'false';
+  industryActions.hidden = orderedIndustries.length < 2 && !industriesDirty;
+  discardIndustryBtn.hidden = !industriesDirty && !industriesSaving;
+  discardIndustryBtn.disabled = industriesSaving;
+  saveIndustryBtn.disabled = !industriesDirty || industriesSaving;
+  saveIndustryBtn.textContent = industriesSaving ? 'Guardando…' : 'Guardar orden';
+  if (industriesSaving) {
+    industryHint.textContent = 'Guardando nuevo orden de industrias…';
+  } else if (industriesDirty) {
+    industryHint.textContent = `Cambios sin guardar · ${movedCount} ${movedCount === 1 ? 'industria cambió' : 'industrias cambiaron'} de posición. Guardá o descartá antes de editar.`;
+  } else {
+    industryHint.textContent =
+      'Arrastrá una industria o usá las flechas para cambiar su posición. Guardá cuando termines.';
+  }
+
+  bindOrder(getById('industriesManageList'), {
+    disabled: industriesSaving || Boolean(ui.editingIndustryId),
+    onMove: (move) => {
+      const res = orderDrafts.recordMove(
+        'industries',
+        null,
+        move.currentIds,
+        move.fromIndex,
+        move.toIndex,
+      );
+      if (!res) return;
+      renderIndustries();
+      announceOrderMove(move.name, res.toIndex, res.total, res.dirty);
+      if (move.source === 'button') {
+        focusOrderButton(getById('industriesManageList'), res.id, move.step);
+      }
+    },
+  });
   queryAll<HTMLButtonElement>('[data-edit-ind]').forEach((btn) =>
     btn.addEventListener('click', () => {
+      if (rowActionsDisabled) return;
       ui.editingIndustryId = btn.dataset.editInd ?? null;
       renderIndustries();
       document.getElementById('editIndName')?.focus();
@@ -1471,6 +1852,10 @@ const showCataloguePdf = setupCataloguePdf({
 
 function switchView(view: AdminView): void {
   if (isProductDrawerOpen() && !closeProductDrawer()) return;
+  if (view !== ui.view) {
+    const currentKind = activeOrderKindForView(ui.view);
+    if (currentKind && !confirmDiscardOrderChanges(currentKind)) return;
+  }
   ui.view = view;
   getById('kpiGrid').hidden = false;
   queryAll<HTMLButtonElement>('.nav-item').forEach((btn) =>
@@ -1487,6 +1872,7 @@ function switchView(view: AdminView): void {
   window.scrollTo(0, 0);
   getById('adminRail').classList.remove('open');
   getById('openRailBtn').setAttribute('aria-expanded', 'false');
+  syncTopbarHeight();
 }
 
 function renderAll(): void {
@@ -1496,6 +1882,7 @@ function renderAll(): void {
   renderSubcategories();
   renderIndustries();
   brandsModule.render();
+  syncTopbarHeight();
 }
 
 function wireEvents(): void {
@@ -1506,9 +1893,24 @@ function wireEvents(): void {
     }),
   );
 
-  getById('heroNewProductBtn').addEventListener('click', () => openProductDrawer(null));
+  getById('heroNewProductBtn').addEventListener('click', () => {
+    if (orderDrafts.isDirty('products') || orderDrafts.isSaving('products')) return;
+    openProductDrawer(null);
+  });
   getById('closeDrawerBtn').addEventListener('click', () => closeProductDrawer());
   getById('cancelDrawerBtn').addEventListener('click', () => closeProductDrawer());
+
+  getById('discardSubcatOrderBtn').addEventListener('click', discardSubcatOrder);
+  getById('saveSubcatOrderBtn').addEventListener('click', () => void saveSubcatOrder());
+  getById('discardIndustryOrderBtn').addEventListener('click', discardIndustryOrder);
+  getById('saveIndustryOrderBtn').addEventListener('click', () => void saveIndustryOrder());
+
+  syncTopbarHeight();
+  const topbarEl = document.querySelector<HTMLElement>('.topbar');
+  if (topbarEl && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => syncTopbarHeight()).observe(topbarEl);
+  }
+  window.addEventListener('resize', syncTopbarHeight);
 
   const adminRail = getById('adminRail');
   const openRailBtn = getById<HTMLButtonElement>('openRailBtn');
@@ -1667,6 +2069,7 @@ function wireEvents(): void {
 
   getById<HTMLFormElement>('addSubcatForm').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (orderDrafts.isDirty('categories') || orderDrafts.isSaving('categories')) return;
     const nameInput = getById<HTMLInputElement>('newSubcatName');
     const catSelect = getById<HTMLSelectElement>('newSubcatCat');
     const slugInput = getById<HTMLInputElement>('newSubcatSlug');
@@ -1711,6 +2114,7 @@ function wireEvents(): void {
 
   getById<HTMLFormElement>('addIndustryForm').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (orderDrafts.isDirty('industries') || orderDrafts.isSaving('industries')) return;
     const nameInput = getById<HTMLInputElement>('newIndustryName');
     const slugInput = getById<HTMLInputElement>('newIndustrySlug');
     const name = nameInput.value.trim();
@@ -1751,7 +2155,15 @@ function wireEvents(): void {
   const fFeatured = getById<HTMLInputElement>('fFeatured');
   const fMissingImage = getById<HTMLInputElement>('fMissingImage');
 
-  const applyImmediateFilter = (update: () => void): void => {
+  const guardProductFilterChange = (revert: () => void): boolean => {
+    if (!orderDrafts.isDirty('products')) return true;
+    if (confirmDiscardOrderChanges('products')) return true;
+    revert();
+    return false;
+  };
+
+  const applyImmediateFilter = (update: () => void, revert: () => void): void => {
+    if (!guardProductFilterChange(revert)) return;
     cancelSearchDebounce();
     ui.filters.q = fSearch.value;
     update();
@@ -1760,6 +2172,13 @@ function wireEvents(): void {
   };
 
   fSearch.addEventListener('input', () => {
+    if (
+      !guardProductFilterChange(() => {
+        fSearch.value = ui.filters.q;
+      })
+    ) {
+      return;
+    }
     cancelSearchDebounce();
     searchDebounceTimer = window.setTimeout(() => {
       searchDebounceTimer = undefined;
@@ -1769,6 +2188,13 @@ function wireEvents(): void {
     }, SEARCH_DEBOUNCE_MS);
   });
   fSearch.addEventListener('search', () => {
+    if (
+      !guardProductFilterChange(() => {
+        fSearch.value = ui.filters.q;
+      })
+    ) {
+      return;
+    }
     if (fSearch.value === '' || searchDebounceTimer !== undefined) {
       cancelSearchDebounce();
       ui.filters.q = fSearch.value;
@@ -1776,25 +2202,68 @@ function wireEvents(): void {
       renderProducts();
     }
   });
-  fStatus.addEventListener('change', () => applyImmediateFilter(() => {
-    ui.filters.status = fStatus.value;
-  }));
-  fCategory.addEventListener('change', () => applyImmediateFilter(() => {
-    ui.filters.cat = fCategory.value;
-  }));
-  fBrand.addEventListener('change', () => applyImmediateFilter(() => {
-    ui.filters.brand = fBrand.value;
-  }));
-  fIndustry.addEventListener('change', () => applyImmediateFilter(() => {
-    ui.filters.ind = fIndustry.value;
-  }));
-  fFeatured.addEventListener('change', () => applyImmediateFilter(() => {
-    ui.filters.featured = fFeatured.checked;
-  }));
-  fMissingImage.addEventListener('change', () => applyImmediateFilter(() => {
-    ui.filters.missingImage = fMissingImage.checked;
-  }));
+  fStatus.addEventListener('change', () =>
+    applyImmediateFilter(
+      () => {
+        ui.filters.status = fStatus.value;
+      },
+      () => {
+        fStatus.value = ui.filters.status;
+      },
+    ),
+  );
+  fCategory.addEventListener('change', () =>
+    applyImmediateFilter(
+      () => {
+        ui.filters.cat = fCategory.value;
+      },
+      () => {
+        fCategory.value = ui.filters.cat;
+      },
+    ),
+  );
+  fBrand.addEventListener('change', () =>
+    applyImmediateFilter(
+      () => {
+        ui.filters.brand = fBrand.value;
+      },
+      () => {
+        fBrand.value = ui.filters.brand;
+      },
+    ),
+  );
+  fIndustry.addEventListener('change', () =>
+    applyImmediateFilter(
+      () => {
+        ui.filters.ind = fIndustry.value;
+      },
+      () => {
+        fIndustry.value = ui.filters.ind;
+      },
+    ),
+  );
+  fFeatured.addEventListener('change', () =>
+    applyImmediateFilter(
+      () => {
+        ui.filters.featured = fFeatured.checked;
+      },
+      () => {
+        fFeatured.checked = ui.filters.featured;
+      },
+    ),
+  );
+  fMissingImage.addEventListener('change', () =>
+    applyImmediateFilter(
+      () => {
+        ui.filters.missingImage = fMissingImage.checked;
+      },
+      () => {
+        fMissingImage.checked = ui.filters.missingImage;
+      },
+    ),
+  );
   getById('fClear').addEventListener('click', () => {
+    if (!confirmDiscardOrderChanges('products')) return;
     cancelSearchDebounce();
     ui.page = 1;
     ui.filters = { q: '', status: '', cat: '', brand: '', ind: '', featured: false, missingImage: false };
@@ -1818,8 +2287,21 @@ function wireEvents(): void {
     getById('openOrderPickerBtn').focus();
   });
   getById<HTMLSelectElement>('orderSubcatSelect').addEventListener('change', (event) => {
-    const value = (event.currentTarget as HTMLSelectElement).value;
-    if (value) enterProductReorderMode(value);
+    const select = event.currentTarget as HTMLSelectElement;
+    const value = select.value;
+    if (!value) return;
+    if (value === ui.filters.cat) {
+      setOrderPickerOpen(false);
+      return;
+    }
+    if (
+      !guardProductFilterChange(() => {
+        select.value = ui.filters.cat;
+      })
+    ) {
+      return;
+    }
+    enterProductReorderMode(value);
   });
 }
 
@@ -1827,7 +2309,8 @@ function hasUnsavedChanges(): boolean {
   return (
     hasProductUnsavedChanges() ||
     brandsModule.hasUnsavedChanges() ||
-    hasInlineTaxonomyUnsavedChanges()
+    hasInlineTaxonomyUnsavedChanges() ||
+    orderDrafts.hasAnyDirty()
   );
 }
 
