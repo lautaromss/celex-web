@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 
@@ -21,6 +22,20 @@ export default defineConfig(({ mode }) => {
   return {
     base: '/',
     plugins: [
+      {
+        name: 'immutable-asset-headers',
+        apply: 'build',
+        writeBundle({ dir }, bundle) {
+          if (!dir) return;
+          // Wildcards also give missing assets a year-long cache lifetime.
+          const rules = Object.keys(bundle)
+            .filter(path => /^assets\/.+-[\w-]{8}\.(js|css)$/.test(path))
+            .sort()
+            .map(path => `/${path}\n  Cache-Control: public, max-age=31536000, immutable\n`);
+          const headers = readFileSync(fromRoot('./public/_headers'), 'utf8');
+          writeFileSync(join(dir, '_headers'), [headers, ...rules].join('\n'));
+        },
+      },
       {
         name: 'product-routes',
         configureServer(server) { server.middlewares.use(productRoute); },
