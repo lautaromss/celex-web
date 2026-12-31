@@ -3,7 +3,7 @@ import { catalogOrder } from './config/catalogOrder';
 import { categoryPath } from './config/catalogFilters';
 import { catalogPath, catalogPresentation, isFiltered, pageLinks, PRODUCTS_PER_PAGE, resultsCount } from './pages/catalog/catalogSeo';
 import { productPath } from './pages/catalog/productPath';
-import { imageUrl } from './api/imageUrl';
+import { catalogCardUrl, imageUrl } from './api/imageUrl';
 import { productSeo } from './pages/catalog/productSeo';
 import type { ApiCategory, ApiProduct } from './types/liveCatalog';
 import { escapeHtml } from './utils/dom';
@@ -157,9 +157,10 @@ async function catalogResponse(url: URL, env: Env) {
       .map(c => '<a class="cat-radio" href="' + catalogPath(c) + '">' + escapeHtml(c.name) + '</a>').join('');
     const start = (page - 1) * PRODUCTS_PER_PAGE;
     const cards = rows.slice(start, start + PRODUCTS_PER_PAGE).map(p => {
-      const cover = p.images.find(i => i.is_primary) ?? p.images[0];
+      const cover = [...p.images].sort((a, b) =>
+        Number(b.is_primary) - Number(a.is_primary) || a.sort_position - b.sort_position)[0];
       const src = imageUrl(cover?.url, env.IMAGE_BASE_URL);
-      const image = src ? '<img loading="lazy" src="' + escapeHtml(src) + '" alt="">' : '';
+      const image = src ? '<img loading="lazy" src="' + escapeHtml(catalogCardUrl(src, env.IMAGE_BASE_URL)) + '" alt="">' : '';
       return '<article class="product-card"><a href="' + productPath(p) + '"><div class="product-stage">' +
         image + '</div><h3 class="product-info product-name">' + escapeHtml(p.name) + '</h3></a></article>';
     }).join('');

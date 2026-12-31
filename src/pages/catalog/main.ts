@@ -3,6 +3,8 @@ import { legacyTagOverrides } from './retiredFamilies';
 import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
 import '../../styles/catalog.css';
 import { productPath } from './productPath';
+import { catalogCardUrl } from '../../api/imageUrl';
+import { CATALOG_IMAGE_BASE_URL } from '../../config/site';
 import { fetchLiveCatalog } from '../../api/liveCatalogApi';
 import type { CatalogSort } from '../../types/catalog';
 import type {
@@ -461,7 +463,7 @@ function renderProductCard(product: CatalogProduct): string {
 
   const cover = product.images[0];
   const imgHtml = cover
-    ? `<img src="${escapeHtml(cover.url)}" alt="${escapeHtml(cover.alt)}" loading="lazy" />`
+    ? `<img src="${escapeHtml(catalogCardUrl(cover.url, CATALOG_IMAGE_BASE_URL))}" data-original="${escapeHtml(cover.url)}" alt="${escapeHtml(cover.alt)}" loading="lazy" />`
     : `<span class="product-img-fallback">Sin imagen</span>`;
 
   const codeRowParts: string[] = [];
@@ -601,6 +603,12 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
 
   queryAll<HTMLImageElement>('.product-stage img', grid).forEach((img) => {
     img.addEventListener('error', () => {
+      const original = img.dataset.original;
+      if (original && img.src !== original) {
+        delete img.dataset.original;
+        img.src = original;
+        return;
+      }
       const stage = img.parentElement;
       if (!stage) return;
       img.remove();

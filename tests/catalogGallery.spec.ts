@@ -13,7 +13,7 @@ test('catalog uses the CDN for R2 keys and previous uploads, preserving external
   await page.route('https://**/*.png*', route => route.fulfill({ path: 'public/assets/products/13-300x300.png' }));
   await page.goto('/catalogo.html');
   const cover = (id: number) => page.locator(`.product-card:has([data-quote-id="${id}"]) img`);
-  await expect(cover(1)).toHaveAttribute('src', cdn + '/products/relative.png');
+  await expect(cover(1)).toHaveAttribute('src', cdn + '/variants/v1/medium/products/relative.png.jpg');
   await expect(cover(2)).toHaveAttribute('src', cdn + '/products/old.png?v=2');
   await expect(cover(3)).toHaveAttribute('src', external);
 });

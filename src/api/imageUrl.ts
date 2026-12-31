@@ -13,3 +13,13 @@ export function imageUrl(url: string | undefined, base: string): string | null {
     return null;
   }
 }
+
+// Mirror celex-api's mediumKey. Only managed product photos have a shared PDF/card JPEG.
+export function catalogCardUrl(original: string, base: string): string {
+  const prefix = base.replace(/\/$/, '') + '/';
+  if (!original.startsWith(prefix)) return original;
+  const key = original.slice(prefix.length);
+  return /^(?:products\/)?[a-z0-9_.-]+\.(?:png|jpe?g|webp|gif)$/i.test(key)
+    ? prefix + 'variants/v1/medium/' + key + '.jpg'
+    : original;
+}
