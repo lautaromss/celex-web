@@ -15,14 +15,17 @@ interface Rule {
 
 // Slugs are stable across environments. A tag such as "digitales" has different
 // meanings in different branches, so the scope is part of the definition.
+const baseMaterial = {
+  key: 'base', label: 'Material de base',
+  choices: { 'base-de-madera': 'Madera', 'base-de-plastico': 'Plástico', 'base-de-acrilico': 'Acrílico' },
+};
+
 const rules: Rule[] = [
   { ...reading, scope: 'familia-termometros', inherit: true },
   { ...reading, scope: 'tipo-meteorologia-estaciones-meteorologicas' },
   { ...reading, scope: 'tipo-higrometros-y-medidores-de-humedad-termohigrometros' },
-  {
-    scope: 'tipo-termometros-de-ambiente-y-ventana', key: 'base', label: 'Material de base',
-    choices: { 'base-de-madera': 'Madera', 'base-de-plastico': 'Plástico', 'base-de-acrilico': 'Acrílico' },
-  },
+  { ...baseMaterial, scope: 'tipo-termometros-de-ambiente-y-ventana' },
+  { ...baseMaterial, scope: 'tipo-termometros-de-ambiente' },
   {
     scope: 'lupas', inherit: true, key: 'luz', label: 'Iluminación',
     choices: { 'con-luz-led': 'Con luz LED' },

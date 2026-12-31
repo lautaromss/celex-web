@@ -87,7 +87,8 @@ export function buildSnapshot({ rawProducts, rawCategories, rawBrands, rawIndust
       const primaryCategoryLabel = categoryLabel(order, item.category_ids);
 
       const categoryNamesText = item.category_ids
-        .flatMap(id => categoryPath(rawCategories, id).map(c => c.name))
+        .flatMap(id => categoryPath(rawCategories, id))
+        .map(c => c.slug === 'familia-dataloggers' ? c.name + ' Registradores de datos' : c.name)
         .join(' ');
 
       const searchText = [

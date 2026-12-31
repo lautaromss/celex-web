@@ -1,4 +1,4 @@
-import { catalogPath } from './catalogSeo';
+import { catalogPath, replacedCategories } from './catalogSeo';
 import { industrySlugs, normalizeKey } from '../../config/industryLinks';
 export { normalizeKey } from '../../config/industryLinks';
 import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
@@ -94,6 +94,7 @@ export function readCatalogUrl(params: URLSearchParams, snapshot: LiveCatalogSna
     const archived = v1 ? [...legacyCategories, ...retiredFamilies] : legacyCategories;
     // "termometros" is a historical subset even though a new family has that name.
     const current = snapshot.categories.find(exact) ??
+      snapshot.categories.find(c => c.slug === replacedCategories.get(slug)) ??
       (archived.some(exact) ? undefined : resolve(snapshot.categories, slug));
     if (current) {
       filters.selectedCategoryId = current.id;

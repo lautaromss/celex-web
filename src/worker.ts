@@ -1,7 +1,7 @@
 import redirects from './legacyRedirects.json' with { type: 'json' };
 import { catalogOrder } from './config/catalogOrder';
 import { categoryPath } from './config/catalogFilters';
-import { catalogPath, catalogPresentation, isFiltered, pageLinks, PRODUCTS_PER_PAGE, resultsCount } from './pages/catalog/catalogSeo';
+import { catalogPath, catalogPresentation, isFiltered, pageLinks, PRODUCTS_PER_PAGE, replacedCategories, resultsCount } from './pages/catalog/catalogSeo';
 import { productPath } from './pages/catalog/productPath';
 import { catalogCardUrl, imageUrl } from './api/imageUrl';
 import { productSeo } from './pages/catalog/productSeo';
@@ -60,6 +60,11 @@ async function productResponse(request: Request, env: Env, url: URL) {
 
 const origin = 'https://www.celex.com.ar';
 const legacy = new Map<string, string>(Object.entries(redirects));
+for (const [previous, current] of replacedCategories) {
+  const from = catalogPath({ slug: previous });
+  const to = catalogPath({ slug: current });
+  if (from !== to) legacy.set(from, to);
+}
 
 function redirect(url: URL) {
   const target = new URL(url);
@@ -71,6 +76,7 @@ function redirect(url: URL) {
   const mapped = legacy.get(path);
   if (mapped) {
     const destination = new URL(mapped, origin);
+    if (path.startsWith('/catalogo/')) target.searchParams.delete('page');
     target.pathname = destination.pathname;
     target.hash = destination.hash;
     destination.searchParams.forEach((v, k) => target.searchParams.set(k, v));

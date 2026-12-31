@@ -23,13 +23,36 @@ export function isFiltered(params: URLSearchParams) {
   return ['cat', 'tag', 'f', 'brand', 'industry', 'q', 'sort', 'product'].some(k => params.has(k));
 }
 
+// The Worker and client use the same replacements for V1 paths and ?cat= links.
+// Monoculares and Miras now have their original public paths at family level.
+export const replacedCategories = new Map([
+  ['tipo-termometros-de-ambiente-y-ventana', 'tipo-termometros-de-ambiente'],
+  ['tipo-termometros-de-laboratorio-y-accesorios', 'tipo-termometros-para-laboratorio-y-uso-quimico'],
+  ['tipo-termometros-para-piscina-y-bano-de-bebes', 'familia-termometros'],
+  ['tipo-higrometros-y-medidores-de-humedad-higrometros-y-psicrometros', 'higrometros-y-medidores-de-humedad'],
+  ['familia-meteorologia', 'familia-instrumentos-meteorologicos'],
+  ['tipo-meteorologia-barometros-y-barotermohigrometros', 'familia-instrumentos-meteorologicos'],
+  ['familia-registro-y-monitoreo-ambiental', 'familia-medidores-y-detectores-de-gases'],
+  ['tipo-registro-y-monitoreo-ambiental-registradores-de-datos', 'familia-dataloggers'],
+  ['tipo-lupas-de-pie-y-con-sujetador', 'tipo-lupas-de-pie'],
+  ['tipo-lupas-manos-libres-y-para-anteojos', 'tipo-lupas-manos-libres'],
+  ['familia-microscopios-y-accesorios', 'familia-microscopios'],
+  ['familia-telescopios-y-accesorios', 'familia-telescopios'],
+  ['familia-binoculares-monoculares-y-miras', 'familia-binoculares'],
+  ['tipo-binoculares-monoculares-y-miras-monoculares', 'familia-monoculares'],
+  ['tipo-binoculares-monoculares-y-miras-miras-telescopicas', 'familia-miras-telescopicas'],
+]);
+
 const introductions: Record<string, string> = {
   'instrumentos-de-medicion': 'Compará instrumentos para medir temperatura, humedad, presión y tiempo. Consultá por ventas mayoristas para comercios, laboratorios e industrias.',
   'instrumentos-opticos': 'Explorá lupas, microscopios, telescopios y binoculares. Consultá los aumentos y accesorios de cada modelo y pedí una cotización mayorista.',
   'familia-termometros': 'Elegí termómetros analógicos y digitales para ambientes, alimentos, refrigeración y laboratorios. Compará rangos de medición y pedí precios mayoristas.',
-  'familia-meteorologia': 'Encontrá estaciones meteorológicas, sensores, pluviómetros y anemómetros para el registro del clima. Consultá disponibilidad mayorista.',
+  'familia-estaciones-meteorologicas-y-sensores': 'Compará estaciones meteorológicas y encontrá sensores remotos compatibles con cada modelo.',
+  'familia-instrumentos-meteorologicos': 'Encontrá barómetros, barotermohigrómetros, pluviómetros y anemómetros para el registro del clima.',
+  'familia-dataloggers': 'Compará registradores de datos de temperatura y humedad para el seguimiento de condiciones ambientales y la cadena de frío.',
   'tipo-meteorologia-estaciones-meteorologicas': 'Compará estaciones meteorológicas analógicas y digitales según las variables que necesitás registrar. Consultá sensores compatibles y precios mayoristas.',
-  'familia-microscopios-y-accesorios': 'Explorá microscopios de bolsillo, telemicroscopios, oculares y objetivos. Consultá aumentos y compatibilidad antes de solicitar tu cotización.',
+  'familia-microscopios': 'Explorá microscopios de bolsillo y telemicroscopios. Consultá aumentos antes de solicitar tu cotización.',
+  'familia-accesorios-para-microscopios': 'Encontrá oculares y objetivos para microscopios. Consultá la compatibilidad con tu equipo.',
   'lupas': 'Elegí lupas de lectura, de bolsillo, de pie y manos libres. Compará aumentos y opciones de iluminación para tu comercio.',
 };
 
@@ -37,7 +60,7 @@ export function catalogPresentation(categories: ApiCategory[], category: ApiCate
   page: number, filtered: boolean) {
   const path = category ? categoryPath(categories, category.id) : [];
   const family = path.at(-2);
-  const name = category && family && /^tipo-(termometros|lupas|brujulas)-/.test(category.slug)
+  const name = category && family && ['familia-termometros', 'lupas', 'brujulas', 'familia-dataloggers', 'familia-telescopios'].includes(family.slug)
     ? family.name + ' ' + category.name.replace(/^[A-ZÁÉÍÓÚ]/, char =>
         /Galileo|Fresnel/.test(category.name) ? char : char.toLowerCase())
     : category?.name;
