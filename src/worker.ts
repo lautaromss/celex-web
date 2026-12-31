@@ -95,7 +95,7 @@ function xml(body: string) {
   return new Response(body, { headers: { 'Content-Type': 'application/xml; charset=utf-8' } });
 }
 
-async function catalogResponse(url: URL, env: Env) {
+async function sitemapResponse(url: URL, env: Env) {
   // Always use anonymous requests, even when an administrator visits the catalog.
   async function list<T>(path: string): Promise<T[]> {
     const response = await env.API.fetch(new Request(new URL('/api/' + path, url)));
@@ -110,67 +110,84 @@ async function catalogResponse(url: URL, env: Env) {
       if (batch.length < 100) return rows;
     }
   }
-  const sitemap = url.pathname === '/sitemap.xml';
-  const [raw, categories, template] = await Promise.all([
-    list<ApiProduct>('products'), categoriesList(),
-    sitemap ? null : env.ASSETS.fetch(new Request(new URL('/catalogo', url))),
-  ]);
+  const [raw, categories] = await Promise.all([list<ApiProduct>('products'), categoriesList()]);
   const products = raw.filter(p => p.published);
   const order = catalogOrder(categories);
-  const groups = new Map<number, ApiProduct[]>();
-  const paths = new Map(categories.map(c => [c.id, categoryPath(categories, c.id)]));
-  for (const product of products.sort(order.compare)) {
-    const ancestors = new Set(product.category_ids.flatMap(id => paths.get(id) ?? []));
-    for (const c of ancestors) {
-      const group = groups.get(c.id) ?? [];
-      group.push(product);
-      groups.set(c.id, group);
-    }
-  }
-  const visible = order.ordered.filter(c => c.slug !== 'sin-categorizar' && groups.has(c.id));
-  if (!template) {
-    const entry = (path: string, date?: string) => '<url><loc>' + escapeHtml(origin + path) + '</loc>' +
-      (date && Number.isFinite(Date.parse(date)) ? '<lastmod>' + new Date(date).toISOString() + '</lastmod>' : '') + '</url>';
-    const entries = [entry('/'), entry('/catalogo'), ...visible.map(c => entry(catalogPath(c))),
-      ...products.map(p => entry(productPath(p), p.updated_at))];
-    return xml('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-      entries.join('') + '</urlset>');
-  }
-  if (!template.ok) return template;
-  const category = visible.find(c => catalogPath(c) === url.pathname);
-  const rows = category ? groups.get(category.id)! : products;
-  const pages = Math.ceil(rows.length / PRODUCTS_PER_PAGE);
-  const number = url.searchParams.get('page') ?? '1';
-  const page = Number(number);
+  const active = new Set(products.flatMap(p => p.category_ids)
+    .flatMap(id => categoryPath(categories, id).map(c => c.id)));
+  const visible = order.ordered.filter(c => c.slug !== 'sin-categorizar' && active.has(c.id));
+  products.sort(order.compare);
+  const entry = (path: string, date?: string) => '<url><loc>' + escapeHtml(origin + path) + '</loc>' +
+    (date && Number.isFinite(Date.parse(date)) ? '<lastmod>' + new Date(date).toISOString() + '</lastmod>' : '') + '</url>';
+  const entries = [entry('/'), entry('/catalogo'), ...visible.map(c => entry(catalogPath(c))),
+    ...products.map(p => entry(productPath(p), p.updated_at))];
+  return xml('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    entries.join('') + '</urlset>');
+}
+
+interface CatalogPage {
+  total: number;
+  totalPages: number;
+  products: (Pick<ApiProduct, 'id' | 'name' | 'slug' | 'sku'> & { image: string | null })[];
+  categories: Omit<ApiCategory, 'image_url'>[];
+}
+
+async function catalogPage(url: URL, env: Env, page: number, limit: number, category?: string) {
+  const api = new URL('/api/catalog', url);
+  api.searchParams.set('page', String(page));
+  api.searchParams.set('limit', String(limit));
+  if (category) api.searchParams.set('category', category);
+  const response = await env.API.fetch(new Request(api));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Catalog API returned ' + response.status);
+  return await response.json() as CatalogPage;
+}
+
+async function catalogResponse(url: URL, env: Env) {
+  const missing = () => new Response('Página no encontrada.', { status: 404 });
   const filtered = isFiltered(url.searchParams);
-  if ((!category && url.pathname !== '/catalogo') ||
-      (!filtered && (!/^[1-9]\d*$/.test(number) || page > Math.max(1, pages)))) {
-    return new Response('Página no encontrada.', { status: 404 });
-  }
-  const { head, heading, description, breadcrumb } = catalogPresentation(visible, category, filtered ? 1 : page, filtered);
-  // Reuse the rows for hydration without another full catalog request.
-  const data = JSON.stringify({ products, categories }).replaceAll('<', '\\u003c');
+  const number = filtered ? '1' : url.searchParams.get('page') ?? '1';
+  const page = Number(number);
+  if (!/^[1-9]\d*$/.test(number) || !Number.isSafeInteger((page - 1) * PRODUCTS_PER_PAGE)) return missing();
+
+  // Public paths strip taxonomy prefixes. Resolve them from the active menu before
+  // requesting a category page. Search and filter URLs only need the menu for metadata.
+  const scoped = url.pathname !== '/catalogo';
+  const [initial, template] = await Promise.all([
+    scoped || filtered ? catalogPage(url, env, 1, 1) : catalogPage(url, env, page, PRODUCTS_PER_PAGE),
+    env.ASSETS.fetch(new Request(new URL('/catalogo', url))),
+  ]);
+  if (!initial) return missing();
+  if (!template.ok) return template;
+  const visible = catalogOrder(initial.categories.map(c => ({ ...c, image_url: null }))).ordered;
+  const category = visible.find(c => catalogPath(c) === url.pathname);
+  if (scoped && !category) return missing();
+  const { head, heading, description, breadcrumb } = catalogPresentation(visible, category, page, filtered);
   let html = (await template.text())
     .replace(/<title>[^<]*<\/title>|<link rel="canonical"[^>]*>|<meta (?:name="description"|property="og:(?:title|description|url)")[^>]*>/g, '')
     .replace('</head>', () => head + '</head>')
-    .replace('var embedded = false;', 'var embedded = true;')
-    .replace('id="catalogData" type="application/json">null', () => 'id="catalogData" type="application/json">' + data)
     .replace(/<div class="breadcrumb">[\s\S]*?<\/div>/, () => '<div class="breadcrumb">' + breadcrumb + '</div>')
     .replace(/<h1>.*?<\/h1>/, () => '<h1>' + heading + '</h1>')
     .replace(/<p class="catalog-hero-lead">[\s\S]*?<\/p>/, () => '<p class="catalog-hero-lead">' + description + '</p>');
   if (!filtered) {
+    const data = category ? await catalogPage(url, env, page, PRODUCTS_PER_PAGE, category.slug) : initial;
+    if (!data) return missing();
+    const pages = data.totalPages;
     const links = visible.filter(c => c.parent_id === (category?.id ?? null))
       .map(c => '<a class="cat-radio" href="' + catalogPath(c) + '">' + escapeHtml(c.name) + '</a>').join('');
     const start = (page - 1) * PRODUCTS_PER_PAGE;
-    const cards = rows.slice(start, start + PRODUCTS_PER_PAGE).map(p => {
-      const cover = [...p.images].sort((a, b) =>
-        Number(b.is_primary) - Number(a.is_primary) || a.sort_position - b.sort_position)[0];
-      const src = imageUrl(cover?.url, env.IMAGE_BASE_URL);
-      const image = src ? '<img loading="lazy" src="' + escapeHtml(catalogCardUrl(src, env.IMAGE_BASE_URL)) + '" alt="">' : '';
-      return '<article class="product-card"><a href="' + productPath(p) + '"><div class="product-stage">' +
-        image + '</div><h3 class="product-info product-name">' + escapeHtml(p.name) + '</h3></a></article>';
+    const cards = data.products.map(p => {
+      const src = imageUrl(p.image ?? undefined, env.IMAGE_BASE_URL);
+      const image = src
+        ? '<img loading="lazy" src="' + escapeHtml(catalogCardUrl(src, env.IMAGE_BASE_URL)) + '" alt="">'
+        : '<span class="product-img-fallback">Sin imagen</span>';
+      const href = productPath(p);
+      const sku = p.sku ? '<div class="product-code">' + escapeHtml(p.sku) + '</div>' : '';
+      return '<article class="product-card"><a class="product-stage" href="' + href + '" aria-label="' +
+        escapeHtml(p.name) + '">' + image + '</a><div class="product-info">' + sku +
+        '<h3 class="product-name"><a href="' + href + '">' + escapeHtml(p.name) + '</a></h3></div></article>';
     }).join('');
-    html = html.replace('Cargando catálogo…', resultsCount(rows.length, start))
+    html = html.replace('Cargando catálogo…', resultsCount(data.total, start))
       .replace(/(<div [^>]*id="productsGrid"[^>]*>)/, (_, open) => open.replace('aria-busy="true"', 'aria-busy="false"') + cards)
       .replace(/(<div [^>]*id="catTree"[^>]*>)[\s\S]*?<\/div>\s*<\/div>/, (_, open) => open + links + '</div>');
     if (pages > 1) {
@@ -190,7 +207,7 @@ async function serve(request: Request, env: Env, url: URL) {
   }
   if (path === '/sitemap.xml' || path === '/catalogo' || path.startsWith('/catalogo/')) {
     try {
-      return await catalogResponse(url, env);
+      return path === '/sitemap.xml' ? await sitemapResponse(url, env) : await catalogResponse(url, env);
     } catch (error) {
       console.error(error);
       return new Response('Catálogo temporalmente no disponible.', { status: 503 });

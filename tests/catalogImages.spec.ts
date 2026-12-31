@@ -20,7 +20,13 @@ test('catalogue cards use only managed variants in server HTML', async () => {
   const response = await worker.fetch(new Request('https://staging.celex.com.ar/catalogo'), {
     IMAGE_BASE_URL: base,
     ASSETS: { fetch: async () => new Response('<div id="productsGrid"></div>') },
-    API: { fetch: async req => Response.json(new URL(req.url).pathname === '/api/categories' ? payload.categories : products) },
+    API: { fetch: async req => {
+      expect(new URL(req.url).pathname).toBe('/api/catalog');
+      return Response.json({
+        total: 2, totalPages: 1, categories: payload.categories,
+        products: products.map(p => ({ id: p.id, slug: p.slug, name: p.name, image: p.images[0]!.url })),
+      });
+    } },
   });
   const html = await response.text();
   expect(html).toContain('src="' + prefix + '1.png.jpg"');

@@ -155,14 +155,9 @@ export async function fetchFeaturedProducts() {
 async function loadRows() {
   const preload = window.__CELEX_CATALOG_PRELOAD__;
   delete window.__CELEX_CATALOG_PRELOAD__;
-  const data = document.getElementById('catalogData');
-  const embedded: { products: ApiProduct[]; categories: ApiCategory[] } | null =
-    JSON.parse(data?.textContent || 'null');
-  data?.remove();
-
   const [rawProducts, rawCategories, rawBrands, rawIndustries, tags] = await Promise.all([
-    embedded?.products ?? parseJsonResponse<ApiProduct[]>(preload?.products ?? publicFetch(base + '/api/products'), 'productos'),
-    embedded?.categories ?? categoriesResource(preload?.categories),
+    parseJsonResponse<ApiProduct[]>(preload?.products ?? publicFetch(base + '/api/products'), 'productos'),
+    categoriesResource(preload?.categories),
     brandsResource(preload?.brands),
     industriesResource(preload?.industries),
     fetchDictionary<ApiTag>(base, 'tags', 'etiquetas', preload?.tags),

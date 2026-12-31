@@ -55,7 +55,7 @@ On Cloudflare, `src/worker.ts` uses the `API` service binding to read the publis
 
 ### Search and migration
 
-The Worker renders product links, pagination, breadcrumbs and metadata for direct visits to `/catalogo` and `/catalogo/<slug>`. The browser uses the embedded public rows and categories, then handles filters and history locally. Filter combinations and searches use `noindex,follow`. Numbered pages such as `/catalogo/termometros?page=2` have their own canonical URLs.
+The Worker renders product links, pagination, breadcrumbs and metadata for direct visits to `/catalogo` and `/catalogo/<slug>`. The Worker requests a page of cards from `/api/catalog`. Category paths first resolve the public slug from the active menu. The browser loads the full public catalog in the background for filtering and history. If that request fails, the rendered cards and navigation remain available. Filter combinations and searches use `noindex,follow`. Numbered pages such as `/catalogo/termometros?page=2` have their own canonical URLs.
 
 - `/sitemap.xml` reads published products and nonempty categories on demand. `/robots.txt` points to the production sitemap. Admin pages and all hosts except the production origin receive `X-Robots-Tag: noindex`.
 - [Legacy redirects](src/legacyRedirects.json) use paths without trailing slashes. WooCommerce product IDs were matched to `legacy_id`. Unchanged slugs use the general slash redirect. Old category and tag archives use a relevant current category, filter or single product. Update the map if a destination slug changes.

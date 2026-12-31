@@ -689,6 +689,7 @@ async function loadCatalog(): Promise<void> {
       snapshot = next;
       rebuildCategoryLookups();
       catalogReady = true;
+      for (const id of ['searchInput', 'sortSelect', 'resetAllBtn']) getById(id).removeAttribute('disabled');
       renderedRoute = undefined;
     }
     if (renderedRoute !== location.pathname + location.search) restoreFromUrl();
@@ -696,7 +697,15 @@ async function loadCatalog(): Promise<void> {
   } catch (error) {
     if (document.body.dataset.page !== 'catalog') return;
     console.error('Error loading live catalog:', error);
-    showErrorState(error);
+    // The rendered page is still usable when the interactive catalog fails.
+    if (!catalogReady && document.querySelector('#productsGrid .product-card:not(.skeleton-card)')) {
+      const alert = getById('errorState');
+      alert.querySelector('h3')!.textContent = 'No pudimos cargar los filtros';
+      getById('errorStateMessage').textContent = 'Podés seguir navegando por los productos y las categorías.';
+      alert.hidden = false;
+    } else {
+      showErrorState(error);
+    }
   }
 }
 
@@ -706,9 +715,15 @@ function closeFilterMobile(): void {
 }
 
 function wireEvents(): void {
+  // Leave server-rendered links to the browser until local navigation can take over.
+  getById('catalogView').addEventListener('click', event => {
+    if (!catalogReady && event.target instanceof Element && event.target.closest('a[href]')) {
+      event.stopPropagation();
+    }
+  });
   for (const id of ['pagination', 'pageShortcuts']) {
     getById(id).addEventListener('click', (event) => {
-      if (!(event.target instanceof HTMLAnchorElement) || !event.target.dataset.page || !plainClick(event)) return;
+      if (!catalogReady || !(event.target instanceof HTMLAnchorElement) || !event.target.dataset.page || !plainClick(event)) return;
       event.preventDefault();
       if (!event.target.hasAttribute('href')) return;
       if (event.target.hasAttribute('aria-current')) return;

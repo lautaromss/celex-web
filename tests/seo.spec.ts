@@ -9,13 +9,27 @@ const items = Array.from({ length: 25 }, (_, i) => ({
   updated_at: '2026-12-20T12:30:00.000Z',
 }));
 
-function server(template = '') {
+function server(template = '', calls: string[] = []) {
   const env = {
     IMAGE_BASE_URL: 'https://images.celex.com.ar',
     ASSETS: { fetch: async () => new Response(template) },
     API: { fetch: async (req: Request) => {
       expect(req.headers.has('cookie')).toBe(false);
-      return Response.json(new URL(req.url).pathname === '/api/categories' ? categories :
+      const url = new URL(req.url);
+      calls.push(url.pathname + url.search);
+      if (url.pathname === '/api/catalog') {
+        const limit = Number(url.searchParams.get('limit'));
+        const start = (Number(url.searchParams.get('page')) - 1) * limit;
+        if (start >= items.length) return new Response(null, { status: 404 });
+        return Response.json({
+          categories: categories.map(c => c.id === 11 ? { ...c, slug: 'familia-termohigrometros' } : c),
+          total: items.length, totalPages: Math.ceil(items.length / limit),
+          products: items.slice(start, start + limit).map(p => ({
+            id: p.id, slug: p.slug, name: p.name, sku: p.sku, image: p.images[0]?.url ?? null,
+          })),
+        });
+      }
+      return Response.json(url.pathname === '/api/categories' ? categories :
         [...items, { ...items[0], published: false, slug: 'draft' }]);
     } },
   };
@@ -62,11 +76,14 @@ test('sitemap excludes drafts, filters and empty categories, with indexing restr
   expect((await get('/')).headers.has('X-Robots-Tag')).toBe(false);
 });
 
-test('category pages expose links before JS and hydrate without refetching products', async ({ request, page }) => {
+test('category pages render a single page and load the full catalog once for filtering', async ({ request, page }) => {
   const template = await (await request.get('/catalogo.html')).text();
-  const get = server(template);
+  const apiCalls: string[] = [];
+  const get = server(template, apiCalls);
   const path = '/catalogo/termohigrometros?page=2';
   const html = await (await get(path)).text();
+  expect(apiCalls).toEqual(['/api/catalog?page=1&limit=1', '/api/catalog?page=2&limit=24&category=familia-termohigrometros']);
+  expect(html).not.toContain('catalogData');
   expect(html).toContain('href="' + site + path + '"');
   expect(html).toContain('href="/producto/item-24"');
   expect(html).toContain('Mostrando <strong>25–25</strong> de 25 instrumentos');
@@ -75,7 +92,7 @@ test('category pages expose links before JS and hydrate without refetching produ
   expect((await get('/catalogo/missing')).status).toBe(404);
   expect((await get('/catalogo?page=3')).status).toBe(404);
   expect(await (await get('/catalogo?q=test')).text()).toContain('content="noindex,follow"');
-  await mockCatalogApi(page);
+  await mockCatalogApi(page, { products: items });
   const calls: string[] = [];
   page.on('request', r => { if (['/api/products', '/api/categories'].includes(new URL(r.url()).pathname)) calls.push(r.url()); });
   await page.route('**' + path.replace('?', '\\?'), route => route.fulfill({ contentType: 'text/html', body: html }));
@@ -87,5 +104,53 @@ test('category pages expose links before JS and hydrate without refetching produ
   await page.goBack();
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', site + path);
   await expect(page).toHaveTitle(/Página 2/);
-  expect(calls).toEqual([]);
+  expect(calls.map(url => new URL(url).pathname).sort()).toEqual(['/api/categories', '/api/products']);
+});
+
+test('server cards remain usable when background loading fails, and retry enables search', async ({ request, page }) => {
+  const template = await (await request.get('/catalogo.html')).text();
+  const calls: string[] = [];
+  const html = await (await server(template, calls)('/catalogo')).text();
+  expect(calls).toEqual(['/api/catalog?page=1&limit=24']);
+  expect(html.match(/<article class="product-card">/g)).toHaveLength(24);
+  expect(html).not.toContain('item-24');
+  await mockCatalogApi(page, { products: items });
+  await page.route('**/api/products', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route('**/catalogo', route => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto('/catalogo');
+  await expect(page.locator('#errorState')).toBeVisible();
+  await expect(page.locator('#productsGrid .product-card')).toHaveCount(24);
+  await expect(page.locator('#pagination a[data-page="2"]')).toHaveAttribute('href', '/catalogo?page=2');
+  await expect(page.locator('#searchInput')).toBeDisabled();
+  await page.locator('#retryLoadBtn').click();
+  await expect(page.locator('#searchInput')).toBeEnabled();
+  await expect(page.locator('#errorState')).toBeHidden();
+  await page.locator('#searchInput').fill('not-in-catalog');
+  await expect(page.locator('#emptyState')).toBeVisible();
+});
+
+test('pagination follows the server link while the full catalog is pending', async ({ request, page }) => {
+  const get = server(await (await request.get('/catalogo.html')).text());
+  await mockCatalogApi(page, { products: items });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/products', async route => {
+    await pending;
+    await route.fallback();
+  });
+  await page.route(/\/catalogo(\?page=2)?$/, async route => {
+    const url = new URL(route.request().url());
+    const html = await (await get(url.pathname + url.search)).text();
+    await route.fulfill({ contentType: 'text/html', body: html });
+  });
+  try {
+    await page.goto('/catalogo', { waitUntil: 'domcontentloaded' });
+    const navigation = page.waitForResponse(r => r.request().isNavigationRequest() && r.url().endsWith('?page=2'));
+    await page.locator('#pagination a[data-page="2"]').click();
+    await navigation;
+    await expect(page.locator('#productsGrid .product-name a')).toHaveAttribute('href', '/producto/item-24');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#productsGrid .quote-trigger')).toHaveCount(1);
 });

@@ -17,7 +17,6 @@
   <script>
     (function () {
       var base = __CELEX_API_BASE_URL__;
-      var embedded = false;
       var opts = { credentials: 'omit', headers: { Accept: 'application/json' } };
       function start(path) {
         var p = fetch(base + path, opts);
@@ -25,8 +24,8 @@
         return p;
       }
       window.__CELEX_CATALOG_PRELOAD__ = {
-        products: embedded ? undefined : start('/api/products'),
-        categories: embedded ? undefined : start('/api/categories?limit=100'),
+        products: start('/api/products'),
+        categories: start('/api/categories?limit=100'),
         tags: start('/api/tags?limit=100'),
         brands: start('/api/brands'),
         industries: start('/api/industries?limit=100'),
@@ -74,7 +73,7 @@
             <div class="rail-head">
               <h2>Filtros Técnicos</h2>
               <div style="display:flex;gap:8px;align-items:center;">
-                <button type="button" class="rail-reset" id="resetAllBtn">Limpiar</button>
+                <button type="button" class="rail-reset" id="resetAllBtn" disabled>Limpiar</button>
                 <button type="button" class="rail-close-mobile" id="closeFilterMobile">Cerrar ✕</button>
               </div>
             </div>
@@ -139,11 +138,11 @@
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                   </svg>
-                  <input type="search" id="searchInput" autocomplete="off" placeholder="Buscar por nombre, código SKU o palabra clave…" aria-label="Buscar producto" />
+                  <input type="search" id="searchInput" disabled autocomplete="off" placeholder="Buscar por nombre, código SKU o palabra clave…" aria-label="Buscar producto" />
                 </div>
                 <div class="sort-wrap">
                   <label for="sortSelect">Ordenar:</label>
-                  <select id="sortSelect" autocomplete="off">
+                  <select id="sortSelect" disabled autocomplete="off">
                     <option value="position">Orden de catálogo</option>
                     <option value="brand">Marca (A–Z)</option>
                     <option value="sku">Código / SKU</option>
@@ -188,7 +187,6 @@
 
   <!-- site-footer -->
 
-  <script id="catalogData" type="application/json">null</script>
   <script type="module" src="/src/pages/catalog/entry.ts"></script>
 </body>
 </html>
