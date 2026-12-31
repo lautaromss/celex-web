@@ -1,11 +1,13 @@
 import redirects from './legacyRedirects.json' with { type: 'json' };
 import { catalogOrder } from './config/catalogOrder';
 import { categoryPath } from './config/catalogFilters';
-import { catalogPath, catalogPresentation, isFiltered, pageLinks, PRODUCTS_PER_PAGE, replacedCategories, resultsCount } from './pages/catalog/catalogSeo';
+import { catalogPath, catalogPresentation, isFiltered, PRODUCTS_PER_PAGE, replacedCategories, resultsCount } from './pages/catalog/catalogSeo';
 import { productPath } from './pages/catalog/productPath';
-import { catalogCardUrl, imageUrl } from './api/imageUrl';
+import { workerDescription } from './utils/workerDescription';
+import { categoryLinks, heroLinks, paginationLinks, renderProductCard } from './pages/catalog/catalogMarkup';
+import { imageUrl } from './api/imageUrl';
 import { productSeo } from './pages/catalog/productSeo';
-import type { ApiCategory, ApiProduct } from './types/liveCatalog';
+import type { ApiCategory, ApiProduct, CatalogCategoryNode } from './types/liveCatalog';
 import { escapeHtml } from './utils/dom';
 
 interface Binding { fetch(request: Request): Promise<Response> }
@@ -128,8 +130,22 @@ async function sitemapResponse(url: URL, env: Env) {
 interface CatalogPage {
   total: number;
   totalPages: number;
-  products: (Pick<ApiProduct, 'id' | 'name' | 'slug' | 'sku'> & { image: string | null })[];
-  categories: Omit<ApiCategory, 'image_url'>[];
+  products: (Pick<ApiProduct, 'id' | 'name' | 'slug' | 'sku' | 'description'> & {
+    image: string | null;
+    imageAlt: string | null;
+    category: string | null;
+    brand: string | null;
+    industries: { id: number; name: string }[];
+  })[];
+  categories: (Omit<ApiCategory, 'image_url'> & { count: number })[];
+}
+
+function menuTree(categories: CatalogPage['categories'], parent: number | null = null): CatalogCategoryNode[] {
+  // The endpoint already orders siblings and counts distinct products in each subtree.
+  return categories.filter(c => c.parent_id === parent).map(c => ({
+    id: c.id, parentId: parent, name: c.name, slug: c.slug, count: c.count,
+    children: menuTree(categories, c.id),
+  }));
 }
 
 async function catalogPage(url: URL, env: Env, page: number, limit: number, category?: string) {
@@ -169,30 +185,38 @@ async function catalogResponse(url: URL, env: Env) {
     .replace(/<div class="breadcrumb">[\s\S]*?<\/div>/, () => '<div class="breadcrumb">' + breadcrumb + '</div>')
     .replace(/<h1>.*?<\/h1>/, () => '<h1>' + heading + '</h1>')
     .replace(/<p class="catalog-hero-lead">[\s\S]*?<\/p>/, () => '<p class="catalog-hero-lead">' + description + '</p>');
+  const roots = menuTree(initial.categories);
+  const selected = category?.id ?? null;
+  const activePath = new Set(categoryPath(visible, selected ?? -1).map(c => c.id));
+  html = html
+    .replace(/(<div [^>]*id="heroQuickCats"[^>]*>)[\s\S]*?<\/div>/,
+      (_, open) => open + heroLinks(roots, initial.total, selected) + '</div>')
+    .replace(/(<div [^>]*id="catTree"[^>]*>)[\s\S]*?<\/div>\s*<\/div>/,
+      (_, open) => open + categoryLinks(roots, initial.total, selected, activePath) + '</div>');
+
   if (!filtered) {
     const data = category ? await catalogPage(url, env, page, PRODUCTS_PER_PAGE, category.slug) : initial;
     if (!data) return missing();
-    const pages = data.totalPages;
-    const links = visible.filter(c => c.parent_id === (category?.id ?? null))
-      .map(c => '<a class="cat-radio" href="' + catalogPath(c) + '">' + escapeHtml(c.name) + '</a>').join('');
     const start = (page - 1) * PRODUCTS_PER_PAGE;
     const cards = data.products.map(p => {
       const src = imageUrl(p.image ?? undefined, env.IMAGE_BASE_URL);
-      const image = src
-        ? '<img loading="lazy" src="' + escapeHtml(catalogCardUrl(src, env.IMAGE_BASE_URL)) + '" alt="">'
-        : '<span class="product-img-fallback">Sin imagen</span>';
-      const href = productPath(p);
-      const sku = p.sku ? '<div class="product-code">' + escapeHtml(p.sku) + '</div>' : '';
-      return '<article class="product-card"><a class="product-stage" href="' + href + '" aria-label="' +
-        escapeHtml(p.name) + '">' + image + '</a><div class="product-info">' + sku +
-        '<h3 class="product-name"><a href="' + href + '">' + escapeHtml(p.name) + '</a></h3></div></article>';
+      return renderProductCard({
+        id: p.id, name: p.name, slug: p.slug, sku: p.sku?.trim() || null,
+        primaryCategoryLabel: p.category, brandName: p.brand,
+        descriptionHtml: workerDescription(p.description),
+        images: src ? [{ url: src, alt: p.imageAlt?.trim() || p.name }] : [],
+        industryIds: p.industries.map(i => i.id),
+        industryNames: p.industries.map(i => i.name),
+      }, env.IMAGE_BASE_URL);
     }).join('');
     html = html.replace('Cargando catálogo…', resultsCount(data.total, start))
-      .replace(/(<div [^>]*id="productsGrid"[^>]*>)/, (_, open) => open.replace('aria-busy="true"', 'aria-busy="false"') + cards)
-      .replace(/(<div [^>]*id="catTree"[^>]*>)[\s\S]*?<\/div>\s*<\/div>/, (_, open) => open + links + '</div>');
-    if (pages > 1) {
-      html = html.replace(/(<nav [^>]*id="pagination"[^>]*) hidden>/,
-        (_, open) => open + '>' + pageLinks(page, pages, n => catalogPath(category, n)));
+      .replace(/(<div [^>]*id="productsGrid"[^>]*>)/, (_, open) => open.replace('aria-busy="true"', 'aria-busy="false" data-server-cards') + cards);
+    if (data.totalPages > 1) {
+      const links = paginationLinks(page, data.totalPages, n => catalogPath(category, n));
+      html = html
+        .replace(/(<div [^>]*id="pageShortcuts") hidden>[\s\S]*?<\/div>/,
+          (_, open) => open + '>' + links.shortcuts + '</div>')
+        .replace(/(<nav [^>]*id="pagination"[^>]*) hidden>/, (_, open) => open + '>' + links.navigation);
     }
   }
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });

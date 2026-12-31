@@ -23,8 +23,8 @@ test('catalogue cards use only managed variants in server HTML', async () => {
     API: { fetch: async req => {
       expect(new URL(req.url).pathname).toBe('/api/catalog');
       return Response.json({
-        total: 2, totalPages: 1, categories: payload.categories,
-        products: products.map(p => ({ id: p.id, slug: p.slug, name: p.name, image: p.images[0]!.url })),
+        total: 2, totalPages: 1, categories: payload.categories.map(c => ({ ...c, count: 2 })),
+        products: products.map(p => ({ id: p.id, slug: p.slug, name: p.name, industries: [], image: p.images[0]!.url })),
       });
     } },
   });

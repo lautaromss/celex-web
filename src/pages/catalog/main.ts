@@ -1,21 +1,20 @@
 import { pushEntry } from '../history';
 import { legacyTagOverrides } from './retiredFamilies';
-import { hasFamilies, scopedFilters } from '../../config/catalogFilters';
+import { categoryPath, hasFamilies, scopedFilters } from '../../config/catalogFilters';
 import '../../styles/catalog.css';
 import { productPath } from './productPath';
-import { catalogCardUrl } from '../../api/imageUrl';
+import { categoryLinks, heroLinks, paginationLinks, renderProductCard } from './catalogMarkup';
 import { CATALOG_IMAGE_BASE_URL } from '../../config/site';
 import { fetchLiveCatalog } from '../../api/liveCatalogApi';
 import type { CatalogSort } from '../../types/catalog';
 import type {
   ApiCategory,
-  CatalogCategoryNode,
   CatalogProduct,
   LiveCatalogSnapshot,
 } from '../../types/liveCatalog';
 import { escapeHtml, getById, queryAll } from '../../utils/dom';
 import { catalogUrl, defaultFilters, normalizeKey, readCatalogUrl } from './catalogUrl';
-import { catalogPath, catalogPresentation, isFiltered, pageLinks, PRODUCTS_PER_PAGE, resultsCount } from './catalogSeo';
+import { catalogPath, catalogPresentation, isFiltered, PRODUCTS_PER_PAGE, resultsCount } from './catalogSeo';
 
 function updatePresentation(url: URL, page: number) {
   const category = categoryById.get(state.selectedCategoryId ?? -1);
@@ -33,11 +32,6 @@ function plainClick(event: MouseEvent) {
   return !event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-const HERO_SHORT_LABELS: Record<string, string> = {
-  'instrumentos-de-medicion': 'Medición',
-  'instrumentos-opticos': 'Óptica',
-};
-
 let state = defaultFilters();
 
 let snapshot: LiveCatalogSnapshot = {
@@ -51,25 +45,11 @@ let snapshot: LiveCatalogSnapshot = {
 };
 
 let categoryById = new Map<number, ApiCategory>();
-let rootIdByCategoryId = new Map<number, number>();
 let catalogReady = false;
 let editingSearch = false;
 
 function rebuildCategoryLookups(): void {
   categoryById = new Map(snapshot.categories.map((cat) => [cat.id, cat]));
-  rootIdByCategoryId = new Map();
-
-  for (const cat of snapshot.categories) {
-    let cursor: ApiCategory | undefined = cat;
-    let guard = 0;
-    while (cursor && cursor.parent_id !== null && guard < 16) {
-      cursor = categoryById.get(cursor.parent_id);
-      guard += 1;
-    }
-    if (cursor) {
-      rootIdByCategoryId.set(cat.id, cursor.id);
-    }
-  }
 }
 
 function renderSkeletonGrid(count = 6): void {
@@ -115,24 +95,7 @@ function selectCategory(id: number | null): void {
 
 function renderHeroQuickCats(): void {
   const wrap = getById('heroQuickCats');
-  const total = snapshot.products.length;
-  const activeRootId =
-    state.selectedCategoryId !== null
-      ? (rootIdByCategoryId.get(state.selectedCategoryId) ?? null)
-      : null;
-  const isExactRoot =
-    state.selectedCategoryId !== null && state.selectedCategoryId === activeRootId;
-
-  const buttons = [
-    `<a href="/catalogo" class="hero-cat-btn ${state.selectedCategoryId === null ? 'active' : ''}" data-hero-cat-id="all">Todos (${total})</a>`,
-    ...snapshot.categoryTree.map((root) => {
-      const label = HERO_SHORT_LABELS[root.slug] ?? root.name;
-      const active = isExactRoot && state.selectedCategoryId === root.id;
-      return `<a href="${catalogPath(root)}" class="hero-cat-btn ${active ? 'active' : ''}" data-hero-cat-id="${root.id}">${escapeHtml(label)} (${root.count})</a>`;
-    }),
-  ];
-
-  wrap.innerHTML = buttons.join('');
+  wrap.innerHTML = heroLinks(snapshot.categoryTree, snapshot.products.length, state.selectedCategoryId);
 
   queryAll<HTMLAnchorElement>('[data-hero-cat-id]', wrap).forEach((btn) => {
     btn.addEventListener('click', event => {
@@ -148,30 +111,8 @@ function renderHeroQuickCats(): void {
 function renderCatTree(): void {
   const container = getById('catTree');
   const selected = state.selectedCategoryId;
-  function branch(nodes: CatalogCategoryNode[], depth: number): string {
-    return nodes.map(node => {
-      // A family with a single visible type already shows all its products.
-      const singleType = depth === 1 && node.children.length === 1 && node.children[0]?.count === node.count;
-      const active = node.id === selected || (singleType && node.children[0]?.id === selected);
-      const open = depth === 0 || (selected !== null && snapshot.categoryDescendants.get(node.id)?.has(selected));
-      const family = depth > 0 && node.children.length > 0 && !singleType;
-      const link = `<a href="${catalogPath(node)}" class="${depth ? 'subcat-btn' : 'cat-radio'}${active ? ' active' : ''}${family ? ' family-btn' : ''}"
-        data-cat-id="${node.id}" ${family ? 'aria-expanded="' + !!open + '"' : ''}
-        ${active ? 'aria-current="true"' : ''}>
-          <span>${escapeHtml(node.name)}</span><span class="cnt">${node.count}</span>
-        </a>`;
-      if (!open || !node.children.length || singleType) return link;
-      return link + `<div class="subcat-list">
-        ${family ? `<a href="${catalogPath(node)}" class="subcat-btn view-all" data-cat-id="${node.id}">Ver todos</a>` : ''}
-        ${branch(node.children, depth + 1)}
-      </div>`;
-    }).join('');
-  }
-  container.innerHTML = `
-    <a href="/catalogo" class="cat-radio ${selected === null && !state.legacyCategory ? 'active' : ''}" data-cat-id="all">
-      <span>Todos los instrumentos</span><span class="cnt">${snapshot.products.length}</span>
-    </a>
-    ${branch(snapshot.categoryTree, 0)}`;
+  const activePath = new Set(categoryPath(snapshot.categories, selected ?? -1).map(c => c.id));
+  container.innerHTML = categoryLinks(snapshot.categoryTree, snapshot.products.length, selected, activePath, !!state.legacyCategory);
 
   queryAll<HTMLAnchorElement>('[data-cat-id]', container).forEach(btn => {
     btn.addEventListener('click', event => {
@@ -456,67 +397,6 @@ function renderChips(): void {
   getById<HTMLButtonElement>('chipsClearAll').addEventListener('click', resetAll);
 }
 
-function renderProductCard(product: CatalogProduct): string {
-  const pillHtml = product.primaryCategoryLabel
-    ? `<span class="cat-pill-tag">${escapeHtml(product.primaryCategoryLabel)}</span>`
-    : '';
-
-  const cover = product.images[0];
-  const imgHtml = cover
-    ? `<img src="${escapeHtml(catalogCardUrl(cover.url, CATALOG_IMAGE_BASE_URL))}" data-original="${escapeHtml(cover.url)}" alt="${escapeHtml(cover.alt)}" loading="lazy" />`
-    : `<span class="product-img-fallback">Sin imagen</span>`;
-
-  const codeRowParts: string[] = [];
-  if (product.sku) {
-    codeRowParts.push(`<span>${escapeHtml(product.sku)}</span>`);
-  }
-  if (product.brandName) {
-    codeRowParts.push(`<span class="brand-tag">${escapeHtml(product.brandName)}</span>`);
-  }
-  const codeRowHtml =
-    codeRowParts.length > 0
-      ? `<div class="product-code">${codeRowParts.join('')}</div>`
-      : '';
-
-  const descHtml = product.descriptionHtml
-    ? `<div class="product-spec">${product.descriptionHtml}</div>`
-    : '';
-
-  const industryTagsHtml =
-    product.industryIds.length > 0
-      ? `
-        <div class="industry-tags">
-          ${product.industryIds
-            .slice(0, 3)
-            .map((indId, index) => {
-              const name = product.industryNames[index] ?? '';
-              return `<button type="button" class="ind-tag" data-ind-id="${indId}">${escapeHtml(name)}</button>`;
-            })
-            .join('')}
-        </div>
-      `
-      : '';
-
-  return `
-    <article class="product-card">
-      <a id="product-photo-${product.id}" href="${productPath(product)}" class="product-stage" data-quote-id="${product.id}">
-        <span class="product-stage-label">Ver ficha de ${escapeHtml(product.name)}</span>
-        ${pillHtml}
-        ${imgHtml}
-      </a>
-      <div class="product-info">
-        ${codeRowHtml}
-        <h3 class="product-name"><a id="product-name-${product.id}" href="${productPath(product)}" data-quote-id="${product.id}">${escapeHtml(product.name)}</a></h3>
-        ${descHtml}
-        ${industryTagsHtml}
-        <div class="product-footer">
-          <a id="product-quote-${product.id}" href="${productPath(product)}" class="quote-trigger" data-quote-id="${product.id}">Ver ficha y cotizar →</a>
-        </div>
-      </div>
-    </article>
-  `;
-}
-
 function focusResults(id: 'resultsCount' | 'productsGrid'): void {
   const results = getById(id);
   results.focus({ preventScroll: true });
@@ -536,25 +416,9 @@ function renderPagination(page: number, pages: number): void {
     const url = catalogUrl(new URL(location.href), snapshot, state, n);
     return url.pathname + url.search + url.hash;
   };
-  function shortcut(id: string, n: number) {
-    const link = getById<HTMLAnchorElement>(id);
-    link.dataset.page = String(n);
-    if (n < 1 || n > pages) {
-      link.removeAttribute('href');
-      link.setAttribute('aria-disabled', 'true');
-    } else {
-      link.href = href(n);
-      link.removeAttribute('aria-disabled');
-    }
-    return link.cloneNode(true) as HTMLAnchorElement;
-  }
-  nav.innerHTML = pageLinks(page, pages, href);
-  const before = shortcut('previousPage', page - 1);
-  const after = shortcut('nextPage', page + 1);
-  before.removeAttribute('id');
-  after.removeAttribute('id');
-  nav.prepend(before);
-  nav.append(after);
+  const links = paginationLinks(page, pages, href);
+  shortcuts.innerHTML = links.shortcuts;
+  nav.innerHTML = links.navigation;
 }
 
 type HistoryMode = 'push' | 'restore' | 'search';
@@ -599,10 +463,23 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
 
   grid.hidden = false;
   emptyState.hidden = true;
-  grid.innerHTML = visible.map(renderProductCard).join('');
+  const markup = visible.map(product => renderProductCard(product, CATALOG_IMAGE_BASE_URL)).join('');
+  if (grid.hasAttribute('data-server-cards')) {
+    // Keep already decoded photos and focused links when the background data matches.
+    grid.removeAttribute('data-server-cards');
+    const template = document.createElement('template');
+    template.innerHTML = markup;
+    const cards = template.content.children;
+    if (grid.children.length !== cards.length ||
+        !Array.from(grid.children).every((card, index) => card.isEqualNode(cards.item(index)))) {
+      grid.replaceChildren(template.content);
+    }
+  } else {
+    grid.innerHTML = markup;
+  }
 
   queryAll<HTMLImageElement>('.product-stage img', grid).forEach((img) => {
-    img.addEventListener('error', () => {
+    const fallbackImage = () => {
       const original = img.dataset.original;
       if (original && img.src !== original) {
         delete img.dataset.original;
@@ -616,7 +493,9 @@ function renderProducts(requestedPage = 1, mode: HistoryMode = 'push'): void {
       fallback.className = 'product-img-fallback';
       fallback.textContent = 'Sin imagen';
       stage.appendChild(fallback);
-    });
+    };
+    img.addEventListener('error', fallbackImage);
+    if (img.complete && !img.naturalWidth) fallbackImage();
   });
 
   queryAll<HTMLButtonElement>('[data-ind-id]', grid).forEach((btn) => {

@@ -34,20 +34,8 @@ const DROP_SUBTREE_TAGS = new Set([
   'SELECT',
 ]);
 
-function serializeCleanNode(node: Node, convertNewlines: boolean): string {
-  if (node.nodeType === Node.TEXT_NODE) {
-    const text = node.textContent ?? '';
-    const escaped = escapeHtml(text);
-    return convertNewlines ? escaped.replace(/\r?\n/g, '<br />') : escaped;
-  }
-
-  if (node.nodeType !== Node.ELEMENT_NODE) {
-    return '';
-  }
-
-  const element = node as Element;
-  const tag = element.tagName.toUpperCase();
-
+// Both the browser DOM and the Worker parser use this attribute-free allowlist.
+export function cleanElement(tag: string, children: () => string): string {
   if (DROP_SUBTREE_TAGS.has(tag)) {
     return '';
   }
@@ -56,9 +44,7 @@ function serializeCleanNode(node: Node, convertNewlines: boolean): string {
     return '<br />';
   }
 
-  const childHtml = Array.from(element.childNodes)
-    .map((child) => serializeCleanNode(child, convertNewlines))
-    .join('');
+  const childHtml = children();
 
   if (ALLOWED_TAGS.has(tag)) {
     const lower = tag.toLowerCase();
@@ -125,18 +111,31 @@ export function normalizeProductText(raw: unknown, seen = new Set<unknown>()): s
   return lines.join('\n');
 }
 
+export function cleanText(text: string, convertNewlines: boolean) {
+  const escaped = escapeHtml(text);
+  return convertNewlines ? escaped.replace(/\r?\n/g, '<br />') : escaped;
+}
+
+export function convertLineBreaks(input: string) {
+  return !/<\s*(p|div|ul|ol|li|br)\b/i.test(input);
+}
+
+function serializeCleanNode(node: Node, convertNewlines: boolean): string {
+  if (node.nodeType === Node.TEXT_NODE) return cleanText(node.textContent ?? '', convertNewlines);
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  return cleanElement((node as Element).tagName.toUpperCase(), () =>
+    Array.from(node.childNodes).map(child => serializeCleanNode(child, convertNewlines)).join(''));
+}
+
 export function sanitizeProductHtml(raw: unknown): string {
   const input = normalizeProductText(raw).trim();
-  if (!input) {
-    return '';
-  }
-
-  const hasBlockMarkup = /<\s*(p|div|ul|ol|li|br)\b/i.test(input);
+  if (!input) return '';
+  const convertNewlines = convertLineBreaks(input);
   const parser = new DOMParser();
   const doc = parser.parseFromString(input, 'text/html');
 
   const cleaned = Array.from(doc.body.childNodes)
-    .map((node) => serializeCleanNode(node, !hasBlockMarkup))
+    .map((node) => serializeCleanNode(node, convertNewlines))
     .join('')
     .trim();
 

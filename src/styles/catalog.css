@@ -19,7 +19,7 @@ html:has(body[data-page="catalog"]) { overflow-anchor: none; }
   padding: 13px 22px;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
   white-space: nowrap;
 }
 
@@ -129,7 +129,7 @@ html:has(body[data-page="catalog"]) { overflow-anchor: none; }
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .hero-cat-btn:hover { border-color: #FFFFFF; background: rgba(255, 255, 255, 0.16); }
@@ -268,7 +268,7 @@ html:has(body[data-page="catalog"]) { overflow-anchor: none; }
   background: transparent;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.14s ease;
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 .cat-radio:hover { background: var(--surface); }
 .cat-radio.active { background: var(--blue-tint); border-color: var(--blue); color: var(--blue); }
@@ -683,7 +683,7 @@ a.product-stage img, a.product-stage .product-img-fallback {
   border: 1px solid var(--rule);
   padding: 2px 7px;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 .ind-tag:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-tint); }
 
@@ -711,7 +711,7 @@ a.product-stage img, a.product-stage .product-img-fallback {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 .quote-trigger:hover { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
 
